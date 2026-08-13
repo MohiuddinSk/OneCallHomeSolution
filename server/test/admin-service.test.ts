@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { PoolClient } from 'pg';
+import type { Database } from '../src/db/pool.js';
+import { ApiError } from '../src/errors.js';
+import { addAdminSlot, confirmBooking, counterBooking, listAdminBookings, rejectBooking, updateAdminService } from '../src/services/admin-service.js';
+
+type Reply = { rows: Record<string, unknown>[]; rowCount?: number };
+function transactionDb(replies: Reply[]) {
+  const calls: string[] = [];
+  const client = { query: async (sql: string) => { calls.push(sql); if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [], rowCount: 0 }; const reply = replies.shift() ?? { rows: [] }; return { rows: reply.rows, rowCount: reply.rowCount ?? reply.rows.length }; }, release() {} } as unknown as PoolClient;
+  return { db: { connect: async () => client, query: async () => ({ rows: [], rowCount: 0 }), end: async () => {} } as Database, calls };
+}
+const booking = { id: 'booking-1', order_id: 'OC-20260813-0001', booking_status: 'PENDING' };
+
+test('lists admin booking data with parameterized status and search filters', async () => {
+  const calls: unknown[][] = [];
+  const db = { query: async (_sql: string, values: unknown[]) => { calls.push(values); return { rows: [{ order_id: booking.order_id }], rowCount: 1 }; }, connect: async () => { throw new Error('unused'); }, end: async () => {} } as unknown as Database;
+  assert.equal((await listAdminBookings(db, { status: 'PENDING', search: 'Asha' }))[0]!.order_id, booking.order_id);
+  assert.deepEqual(calls[0], ['PENDING', '%Asha%']);
+});
+
+test('confirms an eligible booking transactionally and records the accepted price in immutable history', async () => {
+  const { db, calls } = transactionDb([{ rows: [booking] }, { rows: [] }, { rows: [] }, { rows: [] }]);
+  assert.deepEqual(await confirmBooking(db, booking.order_id, { acceptedPrice: 900, confirmedDate: '2026-08-20', confirmedTime: '10:00' }), { orderId: booking.order_id, status: 'CONFIRMED' });
+  assert.ok(calls.some(sql => sql.includes('insert into public.booking_negotiations')));
+  assert.ok(calls.some(sql => sql.includes("booking_status='CONFIRMED'")));
+  assert.equal(calls.at(-1), 'COMMIT');
+});
+
+test('does not confirm a booking when the requested appointment conflicts', async () => {
+  const { db, calls } = transactionDb([{ rows: [booking] }, { rows: [{ exists: true }] }]);
+  await assert.rejects(() => confirmBooking(db, booking.order_id, { acceptedPrice: 900, confirmedDate: '2026-08-20', confirmedTime: '10:00' }), (error: unknown) => error instanceof ApiError && error.code === 'SLOT_CONFLICT');
+  assert.equal(calls.at(-1), 'ROLLBACK');
+});
+
+test('rejects only valid booking states', async () => {
+  const { db } = transactionDb([{ rows: [{ ...booking, booking_status: 'CONFIRMED' }] }]);
+  await assert.rejects(() => rejectBooking(db, booking.order_id, 'No capacity'), (error: unknown) => error instanceof ApiError && error.code === 'INVALID_BOOKING_STATE');
+});
+
+test('counter offers append a negotiation record and wait for the customer', async () => {
+  const { db, calls } = transactionDb([{ rows: [booking] }, { rows: [] }, { rows: [] }]);
+  assert.deepEqual(await counterBooking(db, booking.order_id, { counterPrice: 850, message: 'Best available rate' }), { orderId: booking.order_id, status: 'AWAITING_CUSTOMER' });
+  assert.ok(calls.some(sql => sql.includes('insert into public.booking_negotiations')));
+  assert.ok(calls.some(sql => sql.includes("booking_status='AWAITING_CUSTOMER'")));
+});
+
+test('proposes an alternative slot after server-side conflict checking', async () => {
+  const { db, calls } = transactionDb([{ rows: [booking] }, { rows: [] }, { rows: [{ id: 'slot-1', status: 'PROPOSED' }] }]);
+  assert.equal((await addAdminSlot(db, booking.order_id, { date: '2026-08-21', startTime: '11:00', endTime: '12:00' })).id, 'slot-1');
+  assert.ok(calls.some(sql => sql.includes('booking_alternative_slots')));
+});
+
+test('service updates can clear a starting price without changing activation state', async () => {
+  let received: unknown[] = [];
+  const db = { query: async (_sql: string, values: unknown[] = []) => { received = values; return { rows: [{ id: 'service-1', starting_price: null, active: true }], rowCount: 1 }; }, connect: async () => { throw new Error('unused'); }, end: async () => {} } as unknown as Database;
+  await updateAdminService(db, 'service-1', { startingPrice: null });
+  assert.deepEqual(received, [true, null, false, false, 'service-1']);
+});

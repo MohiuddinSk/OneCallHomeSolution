@@ -1,0 +1,29 @@
+import { Router } from 'express';
+import type { Database } from '../db/pool.js';
+import { requireAuthentication, requireRole } from '../middleware/auth.js';
+import { addAdminSlot, adminBooking, adminServices, confirmBooking, counterBooking, listAdminBookings, rejectBooking, updateAdminService, updateWorker, workers } from '../services/admin-service.js';
+import { bookingQuerySchema, confirmSchema, counterSchema, orderSchema, rejectSchema, serviceUpdateSchema, slotSchema, workerStatusSchema } from '../validators/admin.js';
+import { parseInput } from '../utils/validation.js';
+import { trySendBookingSms } from '../services/sms-service.js';
+import { emailTypeSchema, smsTypeSchema } from '../validators/admin.js';
+import { sendBookingEmail, trySendBookingEmail } from '../services/email-service.js';
+
+export function adminRouter(db: Database) {
+  const router = Router();
+  router.use(requireAuthentication(db));
+  router.get('/session', (request, response) => response.json({ success: true, data: { admin: request.admin } }));
+  router.get('/super-admin', requireRole('SUPER_ADMIN'), (_request, response) => response.json({ success: true, data: { authorized: true } }));
+  router.get('/bookings', async (req,res,next)=>{try{res.json({success:true,data:await listAdminBookings(db,parseInput(bookingQuerySchema,req.query))})}catch(e){next(e)}});
+  router.get('/bookings/:orderId', async (req,res,next)=>{try{res.json({success:true,data:await adminBooking(db,parseInput(orderSchema,req.params.orderId))})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/confirm', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const booking=await confirmBooking(db,orderId,parseInput(confirmSchema,req.body));const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'CONFIRMATION'),trySendBookingEmail(db,orderId,'BOOKING_CONFIRMED')]);res.json({success:true,data:{...booking,sms,email}})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/reject', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const booking=await rejectBooking(db,orderId,parseInput(rejectSchema,req.body).reason);const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'REJECTION'),trySendBookingEmail(db,orderId,'BOOKING_REJECTED')]);res.json({success:true,data:{...booking,sms,email}})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/counter', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const booking=await counterBooking(db,orderId,parseInput(counterSchema,req.body));const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'COUNTER_OFFER'),trySendBookingEmail(db,orderId,'COUNTER_OFFER')]);res.json({success:true,data:{...booking,sms,email}})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/slots', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const slot=await addAdminSlot(db,orderId,parseInput(slotSchema,req.body));const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'ALTERNATIVE_SLOT'),trySendBookingEmail(db,orderId,'ALTERNATIVE_SLOTS')]);res.status(201).json({success:true,data:{...slot,sms,email}})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/sms/:type/retry', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await trySendBookingSms(db,orderId,parseInput(smsTypeSchema,req.params.type))})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/email/:type/retry', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await sendBookingEmail(db,orderId,parseInput(emailTypeSchema,req.params.type))})}catch(e){next(e)}});
+  router.get('/services', async(_req,res,next)=>{try{res.json({success:true,data:await adminServices(db)})}catch(e){next(e)}});
+  router.patch('/services/:id', async(req,res,next)=>{try{res.json({success:true,data:await updateAdminService(db,req.params.id ?? '',parseInput(serviceUpdateSchema,req.body))})}catch(e){next(e)}});
+  router.get('/workers', requireRole('SUPER_ADMIN'), async(_req,res,next)=>{try{res.json({success:true,data:await workers(db)})}catch(e){next(e)}});
+  router.patch('/workers/:id', requireRole('SUPER_ADMIN'), async(req,res,next)=>{try{const id=req.params.id;res.json({success:true,data:await updateWorker(db,typeof id==='string'?id:'',parseInput(workerStatusSchema,req.body).status)})}catch(e){next(e)}});
+  return router;
+}

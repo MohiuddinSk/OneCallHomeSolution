@@ -1,0 +1,11 @@
+packages:
+  - client
+  - server
+  - shared
+
+# Vite requires esbuild's platform-specific binary. No other lifecycle scripts
+# are approved by default.
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true
