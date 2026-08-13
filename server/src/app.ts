@@ -15,6 +15,8 @@ export function createApp(db: Database = database) {
   const clientDist = fileURLToPath(new URL('../../client/dist/', import.meta.url));
 
   app.disable('x-powered-by');
+  // Render terminates TLS at one reverse proxy before requests reach Express.
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '100kb' }));

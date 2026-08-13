@@ -106,6 +106,8 @@ Supabase remains the single production database through `DATABASE_URL`; all requ
 
 Final Phase 10 verification: `pnpm typecheck`, `pnpm lint`, `pnpm --filter @onecall/server test` (32/32), and `pnpm build` all passed. Remaining manual steps: choose/configure a Node-compatible host, add the listed environment variables, deploy with the listed commands, configure GoDaddy DNS from the host's exact target, then verify production `/health`, `/api/services`, frontend, admin login, and logout without creating customer bookings or sending notifications.
 
+Render deployment fix: Express now uses `app.set('trust proxy', 1)` before Helmet, CORS, and all route/rate-limit middleware. This trusts the single Render reverse proxy so `express-rate-limit` can safely use the forwarded client address without `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR`; rate limiting and all other security controls remain enabled. Verification passed: `pnpm typecheck`, `pnpm lint`, `pnpm --filter @onecall/server test` (32/32), and `pnpm build`.
+
 ## Remaining phases
 
 1. Deploy to a chosen Node-compatible host and complete GoDaddy DNS/HTTPS verification.
