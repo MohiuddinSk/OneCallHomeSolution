@@ -20,7 +20,9 @@ const environmentSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().max(65535).optional(),
   SMTP_USER: z.string().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
-  SMTP_FROM: z.string().email().optional()
+  SMTP_FROM: z.string().email().optional(),
+  SUPABASE_PROJECT_REF: z.string().min(1).optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional()
 });
 
 export const env = environmentSchema.parse(process.env);

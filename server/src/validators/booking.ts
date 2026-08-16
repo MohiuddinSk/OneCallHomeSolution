@@ -9,6 +9,7 @@ function indiaToday() {
 }
 const appointmentDate = z.string().date().refine((value) => value >= indiaToday(), { message: 'Date cannot be in the past' });
 export const orderIdSchema = z.string().regex(/^OC-\d{8}-\d{4,}$/);
+export const phoneParamSchema = phone;
 export const trackingSchema = z.object({ phone });
 
 export const createBookingSchema = z.object({
@@ -21,7 +22,8 @@ export const createBookingSchema = z.object({
   requestedTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/),
   customerOffer: money.optional(),
   negotiationMessage: z.string().trim().min(1).max(1000).optional(),
-  customerNotes: z.string().trim().max(2000).optional()
+  customerNotes: z.string().trim().max(2000).optional(),
+  paymentMethod: z.enum(['cash', 'upi']).default('cash')
 }).superRefine((value, context) => {
   if (value.negotiationMessage && value.customerOffer === undefined) {
     context.addIssue({ code: 'custom', path: ['customerOffer'], message: 'An offer is required with a negotiation message' });

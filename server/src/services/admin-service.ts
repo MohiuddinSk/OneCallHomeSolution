@@ -2,8 +2,9 @@ import type { Database } from '../db/pool.js';
 import type { PoolClient } from 'pg';
 import { withTransaction } from '../db/pool.js';
 import { ApiError } from '../errors.js';
+import { signedScreenshotUrl } from './storage-service.js';
 
-const bookingSelect = `select b.id,b.order_id,b.customer_name,b.customer_phone,b.customer_email,b.address,b.original_price::text,b.customer_offer::text,b.counter_price::text,b.accepted_price::text,b.requested_date::text,b.requested_time::text,b.confirmed_date::text,b.confirmed_time::text,b.booking_status,b.negotiation_status,b.customer_notes,b.admin_notes,s.name service_name,c.name category_name from public.bookings b join public.services s on s.id=b.service_id join public.service_categories c on c.id=s.category_id`;
+const bookingSelect = `select b.id,b.order_id,b.customer_name,b.customer_phone,b.customer_email,b.address,b.original_price::text,b.customer_offer::text,b.counter_price::text,b.accepted_price::text,b.requested_date::text,b.requested_time::text,b.confirmed_date::text,b.confirmed_time::text,b.booking_status,b.negotiation_status,b.payment_method,b.payment_verification_status,b.payment_verified_at::text,b.customer_notes,b.admin_notes,s.name service_name,c.name category_name from public.bookings b join public.services s on s.id=b.service_id join public.service_categories c on c.id=s.category_id`;
 async function locked(client: PoolClient, orderId: string) { const r = await client.query(`${bookingSelect} where b.order_id=$1 for update`, [orderId]); if (!r.rows[0]) throw new ApiError(404,'BOOKING_NOT_FOUND','Booking not found'); return r.rows[0]; }
 export async function listAdminBookings(db: Database, query: { status?: string; search?: string }) { const where: string[]=[]; const values: unknown[]=[]; if(query.status){values.push(query.status);where.push(`b.booking_status=$${values.length}`)} if(query.search){values.push(`%${query.search}%`);where.push(`(b.order_id ilike $${values.length} or b.customer_phone ilike $${values.length} or b.customer_name ilike $${values.length})`)} const r=await db.query(`${bookingSelect}${where.length?` where ${where.join(' and ')}`:''} order by b.created_at desc`,values);return r.rows; }
 export async function adminBooking(db: Database, orderId: string) { const b=await db.query(`${bookingSelect} where b.order_id=$1`,[orderId]);if(!b.rows[0])throw new ApiError(404,'BOOKING_NOT_FOUND','Booking not found');const [n,s]=await Promise.all([db.query('select actor,offered_price::text,message,created_at::text from public.booking_negotiations where booking_id=(select id from public.bookings where order_id=$1) order by created_at',[orderId]),db.query('select id,date::text,start_time::text,end_time::text,status,selected_at::text from public.booking_alternative_slots where booking_id=(select id from public.bookings where order_id=$1) order by date,start_time',[orderId])]);return {...b.rows[0],negotiations:n.rows,alternativeSlots:s.rows}; }
@@ -15,3 +16,36 @@ export async function adminServices(db:Database){return (await db.query('select 
 export async function updateAdminService(db:Database,id:string,input:{startingPrice?:number|null;active?:boolean}){const r=await db.query('update public.services set starting_price=case when $1 then $2 else starting_price end,active=case when $3 then $4 else active end where id=$5 returning id,name,starting_price::text,active',[input.startingPrice!==undefined,input.startingPrice??null,input.active!==undefined,input.active??false,id]);if(!r.rows[0])throw new ApiError(404,'SERVICE_NOT_FOUND','Service not found');return r.rows[0];}
 export async function workers(db:Database){return (await db.query('select id,name,phone,email,address,skills,experience,notes,status,created_at::text from public.worker_applications order by created_at desc')).rows;}
 export async function updateWorker(db:Database,id:string,status:string){const r=await db.query('update public.worker_applications set status=$1 where id=$2 returning id,status',[status,id]);if(!r.rows[0])throw new ApiError(404,'WORKER_NOT_FOUND','Worker application not found');return r.rows[0];}
+
+export async function verifyPayment(db: Database, orderId: string, adminId: string) {
+  return withTransaction(db, async (client) => {
+    const booking = await client.query<{ id: string; payment_method: string; payment_verification_status: string; payment_screenshot_path: string | null }>('select id, payment_method, payment_verification_status, payment_screenshot_path from public.bookings where order_id=$1 for update', [orderId]);
+    const row = booking.rows[0];
+    if (!row) throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+    if (row.payment_method !== 'upi') throw new ApiError(409, 'PAYMENT_NOT_UPI', 'Only UPI bookings require payment verification');
+    if (row.payment_verification_status === 'verified') throw new ApiError(409, 'PAYMENT_ALREADY_VERIFIED', 'This payment has already been verified');
+    if (!row.payment_screenshot_path) throw new ApiError(409, 'SCREENSHOT_MISSING', 'No payment screenshot has been uploaded');
+    await client.query("update public.bookings set payment_verification_status='verified', payment_verified_at=now(), payment_verified_by=$1 where id=$2", [adminId, row.id]);
+    return { orderId, paymentVerificationStatus: 'verified' };
+  });
+}
+
+export async function rejectPayment(db: Database, orderId: string, adminId: string) {
+  return withTransaction(db, async (client) => {
+    const booking = await client.query<{ id: string; payment_method: string; payment_verification_status: string }>('select id, payment_method, payment_verification_status from public.bookings where order_id=$1 for update', [orderId]);
+    const row = booking.rows[0];
+    if (!row) throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+    if (row.payment_method !== 'upi') throw new ApiError(409, 'PAYMENT_NOT_UPI', 'Only UPI bookings require payment verification');
+    if (row.payment_verification_status === 'verified') throw new ApiError(409, 'PAYMENT_ALREADY_VERIFIED', 'This payment has already been verified');
+    await client.query("update public.bookings set payment_verification_status='rejected', payment_verified_at=now(), payment_verified_by=$1 where id=$2", [adminId, row.id]);
+    return { orderId, paymentVerificationStatus: 'rejected' };
+  });
+}
+
+export async function adminScreenshotUrl(db: Database, orderId: string) {
+  const result = await db.query<{ payment_method: string; payment_screenshot_path: string | null }>('select payment_method, payment_screenshot_path from public.bookings where order_id=$1', [orderId]);
+  const row = result.rows[0];
+  if (!row) throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+  if (row.payment_method !== 'upi' || !row.payment_screenshot_path) throw new ApiError(404, 'SCREENSHOT_NOT_FOUND', 'No payment screenshot available');
+  return { url: await signedScreenshotUrl(row.payment_screenshot_path) };
+}
