@@ -11,6 +11,24 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, nex
     response.status(error.status).json({ success: false, error: { code: error.code, message: error.message } });
     return;
   }
-  console.error('Unhandled API error', { name: error instanceof Error ? error.name : 'UnknownError' });
+  const databaseError = error as { code?: unknown; detail?: unknown; hint?: unknown; table?: unknown; column?: unknown; constraint?: unknown };
+  const safeMetadata = (value: unknown) => {
+    if (typeof value !== 'string') return typeof value === 'number' || typeof value === 'boolean' ? value : undefined;
+    return value
+      .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+@/gi, '$1[REDACTED]@')
+      .replace(/([?&](?:api[_-]?key|password|secret|token)=)[^&#\s]*/gi, '$1[REDACTED]')
+      .replace(/\b(bearer\s+|api[_-]?key\s*[=:]\s*|password\s*[=:]\s*|secret\s*[=:]\s*|token\s*[=:]\s*)\S+/gi, '$1[REDACTED]');
+  };
+  console.error('Unhandled API error', {
+    name: error instanceof Error ? error.name : 'UnknownError',
+    message: safeMetadata(error instanceof Error ? error.message : String(error)),
+    code: safeMetadata(databaseError.code),
+    detail: safeMetadata(databaseError.detail),
+    hint: safeMetadata(databaseError.hint),
+    table: safeMetadata(databaseError.table),
+    column: safeMetadata(databaseError.column),
+    constraint: safeMetadata(databaseError.constraint),
+    stack: safeMetadata(error instanceof Error ? error.stack : undefined)
+  });
   response.status(500).json({ success: false, error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' } });
 };
