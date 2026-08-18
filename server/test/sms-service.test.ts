@@ -26,7 +26,7 @@ function smsDb() {
   const calls: Array<{ sql: string; values?: readonly unknown[] }> = []; let attempt = 0; let success = false;
   const query = async (sql: string, values?: readonly unknown[]) => {
     calls.push({ sql, values });
-    if (sql.includes('join public.services')) return { rows: [{ id: 'booking-1', order_id: 'OC-20260813-0001', customer_phone: '+919999999999', accepted_price: '900.00', counter_price: '850.00', confirmed_date: '2026-08-20', confirmed_time: '10:00:00', admin_notes: 'No capacity', service_name: 'House Cleaning' }], rowCount: 1 };
+    if (sql.includes('join public.services')) return { rows: [{ id: 'booking-1', order_id: 'OC-20260813-0001', customer_phone: '+919999999999', accepted_price: '900.00', counter_price: '850.00', confirmed_date: '2026-08-20', confirmed_time: '10:00:00', requested_date: '2026-08-19', requested_time: '09:00:00', admin_notes: 'No capacity', service_name: 'House Cleaning' }], rowCount: 1 };
     if (sql.includes('booking_alternative_slots')) return { rows: [{ date: '2026-08-21', start_time: '11:00:00', end_time: '12:00:00' }], rowCount: 1 };
     if (sql.startsWith('select id from public.bookings')) return { rows: [{ id: 'booking-1' }], rowCount: 1 };
     if (sql.includes('message_type=$2 and success=true')) return { rows: success ? [{ id: 'existing' }] : [], rowCount: success ? 1 : 0 };
@@ -51,7 +51,7 @@ test('SMS delivery logs success, failure, and a retry without duplicate successf
 });
 
 test('booking SMS messages include the required confirmation, rejection, and slot information', async () => {
-  for (const [type, expected] of ([['CONFIRMATION', /confirmed.*House Cleaning.*2026-08-20.*Rs 900\.00/], ['REJECTION', /cannot accept.*No capacity/], ['ALTERNATIVE_SLOT', /alternative slots.*2026-08-21.*select a slot/]] as Array<[SmsType, RegExp]>)) {
+  for (const [type, expected] of ([['CONFIRMATION', /confirmed.*House Cleaning.*2026-08-20.*Rs 900\.00/], ['REJECTION', /cannot accept.*No capacity/], ['ALTERNATIVE_SLOT', /alternative slots.*2026-08-21.*select a slot/], ['REMINDER', /reminder for booking OC-20260813-0001.*House Cleaning.*2026-08-20.*10:00:00.*available for your appointment/]] as Array<[SmsType, RegExp]>)) {
     const { db } = smsDb(); let message = ''; await sendBookingSms(db, 'OC-20260813-0001', type, { send: async (_phone, value) => { message = value; return { providerStatus: 'ACCEPTED', providerMessageId: null }; } }); assert.match(message, expected);
   }
 });

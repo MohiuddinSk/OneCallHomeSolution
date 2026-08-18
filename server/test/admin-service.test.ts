@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { PoolClient } from 'pg';
 import type { Database } from '../src/db/pool.js';
 import { ApiError } from '../src/errors.js';
-import { addAdminSlot, confirmBooking, counterBooking, listAdminBookings, rejectBooking, updateAdminService } from '../src/services/admin-service.js';
+import { addAdminSlot, completeBooking, confirmBooking, counterBooking, deleteCompletedBooking, listAdminBookings, rejectBooking, sendBookingReminder, updateAdminService } from '../src/services/admin-service.js';
 
 type Reply = { rows: Record<string, unknown>[]; rowCount?: number };
 function transactionDb(replies: Reply[]) {
@@ -57,4 +57,35 @@ test('service updates can clear a starting price without changing activation sta
   const db = { query: async (_sql: string, values: unknown[] = []) => { received = values; return { rows: [{ id: 'service-1', starting_price: null, active: true }], rowCount: 1 }; }, connect: async () => { throw new Error('unused'); }, end: async () => {} } as unknown as Database;
   await updateAdminService(db, 'service-1', { startingPrice: null });
   assert.deepEqual(received, [true, null, false, false, 'service-1']);
+});
+
+test('marks only confirmed bookings as completed', async () => {
+  const { db, calls } = transactionDb([{ rows: [{ ...booking, booking_status: 'CONFIRMED' }] }, { rows: [] }]);
+  assert.deepEqual(await completeBooking(db, booking.order_id), { orderId: booking.order_id, status: 'COMPLETED' });
+  assert.ok(calls.some(sql => sql.includes("booking_status='COMPLETED'")));
+});
+
+test('rejects completion for bookings that are not confirmed', async () => {
+  const { db } = transactionDb([{ rows: [booking] }]);
+  await assert.rejects(() => completeBooking(db, booking.order_id), (error: unknown) => error instanceof ApiError && error.code === 'INVALID_BOOKING_STATE');
+});
+
+test('deletes only completed bookings and removes the booking row', async () => {
+  const { db, calls } = transactionDb([
+    { rows: [{ ...booking, booking_status: 'COMPLETED', id: 'booking-1' }] },
+    { rows: [{ payment_screenshot_path: null }] },
+    { rows: [] }
+  ]);
+  assert.deepEqual(await deleteCompletedBooking(db, booking.order_id), { orderId: booking.order_id, deleted: true });
+  assert.ok(calls.some(sql => sql.includes('delete from public.bookings')));
+});
+
+test('rejects deletion for bookings that are not completed', async () => {
+  const { db } = transactionDb([{ rows: [{ ...booking, booking_status: 'CONFIRMED' }] }]);
+  await assert.rejects(() => deleteCompletedBooking(db, booking.order_id), (error: unknown) => error instanceof ApiError && error.code === 'INVALID_BOOKING_STATE');
+});
+
+test('sends reminders only for confirmed bookings', async () => {
+  const db = { query: async () => ({ rows: [{ booking_status: 'PENDING' }], rowCount: 1 }), connect: async () => { throw new Error('unused'); }, end: async () => {} } as unknown as Database;
+  await assert.rejects(() => sendBookingReminder(db, booking.order_id), (error: unknown) => error instanceof ApiError && error.code === 'INVALID_BOOKING_STATE');
 });

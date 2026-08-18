@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { Database } from '../db/pool.js';
 import { requireAuthentication, requireRole } from '../middleware/auth.js';
-import { addAdminSlot, adminBooking, adminServices, adminScreenshotUrl, confirmBooking, counterBooking, listAdminBookings, rejectBooking, rejectPayment, updateAdminService, updateWorker, verifyPayment, workers } from '../services/admin-service.js';
+import { addAdminSlot, adminBooking, adminServices, adminScreenshotUrl, completeBooking, confirmBooking, counterBooking, deleteCompletedBooking, listAdminBookings, rejectBooking, rejectPayment, sendBookingReminder, updateAdminService, updateWorker, verifyPayment, workers } from '../services/admin-service.js';
 import { bookingQuerySchema, confirmSchema, counterSchema, orderSchema, rejectSchema, serviceUpdateSchema, slotSchema, workerStatusSchema } from '../validators/admin.js';
 import { parseInput } from '../utils/validation.js';
 import { trySendBookingSms } from '../services/sms-service.js';
@@ -22,6 +22,9 @@ export function adminRouter(db: Database) {
   router.post('/bookings/:orderId/reject', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const booking=await rejectBooking(db,orderId,parseInput(rejectSchema,req.body).reason);const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'REJECTION'),trySendBookingEmail(db,orderId,'BOOKING_REJECTED')]);res.json({success:true,data:{...booking,sms,email}})}catch(e){next(e)}});
   router.post('/bookings/:orderId/counter', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const booking=await counterBooking(db,orderId,parseInput(counterSchema,req.body));const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'COUNTER_OFFER'),trySendBookingEmail(db,orderId,'COUNTER_OFFER')]);res.json({success:true,data:{...booking,sms,email}})}catch(e){next(e)}});
   router.post('/bookings/:orderId/slots', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);const slot=await addAdminSlot(db,orderId,parseInput(slotSchema,req.body));const [sms,email]=await Promise.all([trySendBookingSms(db,orderId,'ALTERNATIVE_SLOT'),trySendBookingEmail(db,orderId,'ALTERNATIVE_SLOTS')]);res.status(201).json({success:true,data:{...slot,sms,email}})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/complete', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await completeBooking(db,orderId)})}catch(e){next(e)}});
+  router.delete('/bookings/:orderId', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await deleteCompletedBooking(db,orderId)})}catch(e){next(e)}});
+  router.post('/bookings/:orderId/reminder', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await sendBookingReminder(db,orderId)})}catch(e){next(e)}});
   router.post('/bookings/:orderId/sms/:type/retry', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await trySendBookingSms(db,orderId,parseInput(smsTypeSchema,req.params.type))})}catch(e){next(e)}});
   router.post('/bookings/:orderId/email/:type/retry', async(req,res,next)=>{try{const orderId=parseInput(orderSchema,req.params.orderId);res.json({success:true,data:await sendBookingEmail(db,orderId,parseInput(emailTypeSchema,req.params.type))})}catch(e){next(e)}});
   router.get('/services', async(_req,res,next)=>{try{res.json({success:true,data:await adminServices(db)})}catch(e){next(e)}});

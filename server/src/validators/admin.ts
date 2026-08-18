@@ -16,5 +16,5 @@ export const counterSchema = z.object({ counterPrice: money, message: z.string()
 export const slotSchema = z.object({ date, startTime: time, endTime: time }).refine((v) => v.endTime > v.startTime, { message: 'End time must be after start time' });
 export const serviceUpdateSchema = z.object({ startingPrice: money.nullable().optional(), active: z.boolean().optional() }).refine((v) => v.startingPrice !== undefined || v.active !== undefined);
 export const workerStatusSchema = z.object({ status: z.enum(['PENDING','APPROVED','REJECTED']) });
-export const smsTypeSchema = z.enum(['CONFIRMATION', 'COUNTER_OFFER', 'REJECTION', 'ALTERNATIVE_SLOT']);
+export const smsTypeSchema = z.enum(['CONFIRMATION', 'COUNTER_OFFER', 'REJECTION', 'ALTERNATIVE_SLOT', 'REMINDER']);
 export const emailTypeSchema = z.enum(['NEW_BOOKING', 'BOOKING_CONFIRMED', 'COUNTER_OFFER', 'BOOKING_REJECTED', 'ALTERNATIVE_SLOTS']);
