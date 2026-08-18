@@ -7,7 +7,7 @@ import { ApiError } from '../errors.js';
 export const emailTypes = ['NEW_BOOKING', 'BOOKING_CONFIRMED', 'COUNTER_OFFER', 'BOOKING_REJECTED', 'ALTERNATIVE_SLOTS'] as const;
 export type EmailType = typeof emailTypes[number];
 type EmailTransport = { sendMail(input: { from: string; to: string; subject: string; text: string }): Promise<{ messageId?: string }> };
-type BookingEmail = { id: string; order_id: string; customer_name: string; customer_phone: string; customer_email: string; address: string; customer_offer: string | null; customer_notes: string | null; accepted_price: string | null; counter_price: string | null; requested_date: string; requested_time: string; confirmed_date: string | null; confirmed_time: string | null; admin_notes: string | null; service_name: string };
+type BookingEmail = { id: string; order_id: string; customer_name: string; customer_phone: string; customer_email: string | null; address: string; customer_offer: string | null; customer_notes: string | null; accepted_price: string | null; counter_price: string | null; requested_date: string; requested_time: string; confirmed_date: string | null; confirmed_time: string | null; admin_notes: string | null; service_name: string };
 
 function configuredTransport(): EmailTransport | undefined {
   if (!env.SMTP_HOST || !env.SMTP_PORT || !env.SMTP_USER || !env.SMTP_PASSWORD || !env.SMTP_FROM) return undefined;
@@ -24,12 +24,13 @@ async function bookingForEmail(db: Database, orderId: string): Promise<BookingEm
 }
 
 function emailContent(type: EmailType, booking: Awaited<ReturnType<typeof bookingForEmail>>, businessEmail: string | undefined) {
+  const customerEmail = booking.customer_email ?? '';
   if (type === 'NEW_BOOKING') { if (!businessEmail) throw new ApiError(503, 'EMAIL_NOT_CONFIGURED', 'Email delivery is not configured'); return { to: businessEmail, subject: `New booking ${booking.order_id}`, text: `New booking request\nOrder: ${booking.order_id}\nCustomer: ${booking.customer_name}\nPhone: ${booking.customer_phone}\nEmail: ${booking.customer_email}\nAddress: ${booking.address}\nService: ${booking.service_name}\nRequested: ${booking.requested_date} ${booking.requested_time}\nOffer: ${price(booking.customer_offer)}\nNotes: ${booking.customer_notes ?? '—'}` }; }
-  if (type === 'BOOKING_CONFIRMED') return { to: booking.customer_email, subject: `Booking confirmed: ${booking.order_id}`, text: `One Call Home Solution\nYour ${booking.service_name} booking (${booking.order_id}) is confirmed for ${booking.confirmed_date} at ${booking.confirmed_time}. Accepted price: ${price(booking.accepted_price)}.` };
-  if (type === 'COUNTER_OFFER') return { to: booking.customer_email, subject: `Counter offer for ${booking.order_id}`, text: `One Call Home Solution\nOrder ${booking.order_id} has a counter offer of ${price(booking.counter_price)}. Please track your booking on the website using your order ID and phone number to respond.` };
-  if (type === 'BOOKING_REJECTED') return { to: booking.customer_email, subject: `Booking update: ${booking.order_id}`, text: `One Call Home Solution\nWe cannot accept order ${booking.order_id} at this time.${booking.admin_notes ? ` Reason: ${booking.admin_notes}` : ''}` };
+  if (type === 'BOOKING_CONFIRMED') return { to: customerEmail, subject: `Booking confirmed: ${booking.order_id}`, text: `One Call Home Solution\nYour ${booking.service_name} booking (${booking.order_id}) is confirmed for ${booking.confirmed_date} at ${booking.confirmed_time}. Accepted price: ${price(booking.accepted_price)}.` };
+  if (type === 'COUNTER_OFFER') return { to: customerEmail, subject: `Counter offer for ${booking.order_id}`, text: `One Call Home Solution\nOrder ${booking.order_id} has a counter offer of ${price(booking.counter_price)}. Please track your booking on the website using your order ID and phone number to respond.` };
+  if (type === 'BOOKING_REJECTED') return { to: customerEmail, subject: `Booking update: ${booking.order_id}`, text: `One Call Home Solution\nWe cannot accept order ${booking.order_id} at this time.${booking.admin_notes ? ` Reason: ${booking.admin_notes}` : ''}` };
   const slots = booking.slots.map(slot => `${slot.date} ${slot.start_time}-${slot.end_time}`).join(', ');
-  return { to: booking.customer_email, subject: `Alternative slots for ${booking.order_id}`, text: `One Call Home Solution\nAvailable alternative slots for ${booking.order_id}: ${slots || 'Please contact us'}. Track your booking on the website using your order ID and phone number to select a slot.` };
+  return { to: customerEmail, subject: `Alternative slots for ${booking.order_id}`, text: `One Call Home Solution\nAvailable alternative slots for ${booking.order_id}: ${slots || 'Please contact us'}. Track your booking on the website using your order ID and phone number to select a slot.` };
 }
 
 async function reserveAttempt(db: Database, bookingId: string, recipient: string, type: EmailType) {
@@ -44,7 +45,9 @@ async function reserveAttempt(db: Database, bookingId: string, recipient: string
 }
 
 export async function sendBookingEmail(db: Database, orderId: string, type: EmailType, emailTransport = transport, from = env.SMTP_FROM, businessEmail = env.BUSINESS_EMAIL) {
-  const booking = await bookingForEmail(db, orderId); const content = emailContent(type, booking, businessEmail);
+  const booking = await bookingForEmail(db, orderId);
+  if (type !== 'NEW_BOOKING' && !booking.customer_email) return { type, sent: false, alreadySent: false, skipped: true };
+  const content = emailContent(type, booking, businessEmail);
   if (!emailTransport || !from) throw new ApiError(503, 'EMAIL_NOT_CONFIGURED', 'Email delivery is not configured');
   const logId = await reserveAttempt(db, booking.id, content.to, type);
   if (!logId) return { type, sent: false, alreadySent: true };

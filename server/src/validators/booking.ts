@@ -15,7 +15,7 @@ export const trackingSchema = z.object({ phone });
 export const createBookingSchema = z.object({
   customerName: z.string().trim().min(2).max(120),
   customerPhone: phone,
-  customerEmail: z.string().trim().email().max(254),
+  customerEmail: z.string().trim().email().max(254).optional(),
   address: z.string().trim().min(5).max(1000),
   serviceId: z.string().uuid(),
   requestedDate: appointmentDate,
