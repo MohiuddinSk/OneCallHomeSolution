@@ -9,3 +9,4 @@ coverage/
 *.tsbuildinfo
 .godaddy-stage/
 godaddy-deploy/
+.airo/config.json
