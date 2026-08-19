@@ -58,7 +58,7 @@ const atTime = (value: string) => new Date(`1970-01-01T${value}`).toLocaleTimeSt
 const statusClass = (value: string) => `status-pill status-${value.toLowerCase().replaceAll('_', '-')}`;
 function scrollTo(section: string) {
   const run = () => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (location.hash.startsWith('#/contact')) {
+  if (location.hash.startsWith('#/contact') || location.hash.startsWith('#/privacy')) {
     addEventListener('hashchange', () => run(), { once: true });
     location.hash = '#/';
     return;
@@ -72,15 +72,21 @@ function SuccessNotice({ children }: { children: ReactNode }) { return <p classN
 function App() {
   const [adminRoute, setAdminRoute] = useState(location.hash.startsWith('#/admin'));
   const [contactRoute, setContactRoute] = useState(location.hash.startsWith('#/contact'));
+  const [privacyRoute, setPrivacyRoute] = useState(location.hash.startsWith('#/privacy'));
   const [bookingOpen, setBookingOpen] = useState(new URLSearchParams(location.search).get('book') === '1' || location.hash === '#/booking');
   const [bookingTarget, setBookingTarget] = useState<BookingTarget>({});
   useEffect(() => {
-    const change = () => { setAdminRoute(location.hash.startsWith('#/admin')); setContactRoute(location.hash.startsWith('#/contact')); if (location.hash === '#/booking') setBookingOpen(true); };
+    const change = () => {
+      setAdminRoute(location.hash.startsWith('#/admin'));
+      setContactRoute(location.hash.startsWith('#/contact'));
+      setPrivacyRoute(location.hash.startsWith('#/privacy'));
+      if (location.hash === '#/booking') setBookingOpen(true);
+    };
     addEventListener('hashchange', change); return () => removeEventListener('hashchange', change);
   }, []);
   const openBooking = (target: BookingTarget = {}) => { setBookingTarget(target); setBookingOpen(true); };
   if (adminRoute) return <Admin />;
-  return <><EmergencyBanner /><Header onBook={() => openBooking()} />{contactRoute ? <ContactPage /> : <Home onBook={openBooking} />}<Footer onBook={() => openBooking()} />{bookingOpen && <BookingModal initialCategoryId={bookingTarget.categoryId} initialServiceId={bookingTarget.serviceId} onClose={() => setBookingOpen(false)} />}</>;
+  return <><EmergencyBanner /><Header onBook={() => openBooking()} />{privacyRoute ? <PrivacyPage /> : contactRoute ? <ContactPage /> : <Home onBook={openBooking} />}<Footer onBook={() => openBooking()} />{bookingOpen && <BookingModal initialCategoryId={bookingTarget.categoryId} initialServiceId={bookingTarget.serviceId} onClose={() => setBookingOpen(false)} />}</>;
 }
 
 function EmergencyBanner() { return <div className="emergency-banner"><Phone size={12} /> 24×7 emergency home assistance in Nashik · Call {PHONE} for urgent help</div>; }
@@ -122,7 +128,7 @@ function ServiceCategory({ name, services, onBook }: { name: string; services: S
 function How() { const steps = [[HomeIcon, 'Choose a service', 'Browse active services and select the type of help your home needs.'], [Clock, 'Request a time', 'Share your preferred date, time, address, and helpful notes.'], [BadgeCheck, 'Track your update', 'Our team reviews your request and you follow it privately with your order ID.']]; return <section className="how-section" id="how"><div className="how-header"><p className="eyebrow">How it works</p><h2>Simple from request to service.</h2></div><div className="how-steps">{steps.map(([Icon, title, text], index) => { const StepIcon = Icon as typeof HomeIcon; return <article className="how-step" key={title as string}><b>0{index + 1}</b><StepIcon size={27} /><h3>{title as string}</h3><p>{text as string}</p></article>; })}</div></section>; }
 function WorkerInterest() { const [sent, setSent] = useState(false); const [form, setForm] = useState({ name: '', phone: '', area: '', skills: '' }); const submit = (event: FormEvent) => { event.preventDefault(); if (form.name && form.phone && form.area && form.skills) setSent(true); }; return <section className="worker-section" id="workers"><div className="worker-grid"><div className="worker-left"><p className="eyebrow worker-kicker">Work with us</p><h2>Use your skills to help local homes.</h2><p className="worker-desc">Are you a trusted cleaner, technician, driver, or care professional in Nashik? Tell us about your experience.</p><ul className="worker-benefits"><li><span className="check"><Check size={11} /></span> Flexible local opportunities</li><li><span className="check"><Check size={11} /></span> A simple way to share your skills</li><li><span className="check"><Check size={11} /></span> Our team will review your interest</li></ul></div><div className="worker-card">{sent ? <div className="worker-success"><span className="check"><Check size={24} /></span><h3>Thanks for your interest.</h3><p>Your details have been kept in this browser session for this acknowledgement only; this form is not currently submitted to the service system. Please call us to discuss joining the team.</p></div> : <form onSubmit={submit}><div className="worker-form-header"><span className="worker-form-icon"><BriefcaseBusiness size={20} /></span><div><h3>Join our local network</h3><p>Share a few details and our team can discuss next steps.</p></div></div><div className="worker-fields"><Field label="Your name *"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field><Field label="Phone number *"><input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></Field><Field label="Area *"><input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} required /></Field><Field label="Primary skills *"><input value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} required /></Field></div><button className="worker-submit"><BriefcaseBusiness size={17} /> Send my interest</button></form>}</div></div></section>; }
 function Contact({ onBook }: { onBook: () => void }) { return <section className="contact-section"><div className="contact-wrap"><div><p className="contact-kicker">Need help today?</p><h2>We’re one call away.</h2></div><div className="contact-actions"><a className="contact-phone" href="tel:+918446570223"><Phone size={18} /> Call {PHONE}</a><a className="contact-email" href={`mailto:${EMAIL}`}><MapPin size={18} /> Email the team</a><button className="button" onClick={onBook}>Request booking</button></div></div></section>; }
-function Footer({ onBook }: { onBook: () => void }) { return <footer className="site-footer"><div className="footer-wrap"><div><Brand light /><p className="footer-tagline">One trusted solution for all your home needs, serving Nashik and nearby areas.</p></div><div className="footer-links"><button onClick={() => scrollTo('services')}>Services</button><button onClick={() => scrollTo('tracker')}>Track booking</button><button onClick={() => scrollTo('how')}>How it works</button><button onClick={() => scrollTo('workers')}>Join our team</button><a href="#/contact">Contact us</a><a href="tel:+918446570223">{PHONE}</a><a href={`mailto:${EMAIL}`}>{EMAIL}</a><a href="#/admin">Admin sign in</a><button onClick={onBook}>Book a service</button></div></div><div className="footer-copyright">© {new Date().getFullYear()} One Call Home Solution Services · Nashik, Maharashtra</div></footer>; }
+function Footer({ onBook }: { onBook: () => void }) { return <footer className="site-footer"><div className="footer-wrap"><div><Brand light /><p className="footer-tagline">One trusted solution for all your home needs, serving Nashik and nearby areas.</p></div><div className="footer-links"><button onClick={() => scrollTo('services')}>Services</button><button onClick={() => scrollTo('tracker')}>Track booking</button><button onClick={() => scrollTo('how')}>How it works</button><button onClick={() => scrollTo('workers')}>Join our team</button><a href="#/contact">Contact us</a><a href="#/privacy">Privacy Policy</a><a href="tel:+918446570223">{PHONE}</a><a href={`mailto:${EMAIL}`}>{EMAIL}</a><a href="#/admin">Admin sign in</a><button onClick={onBook}>Book a service</button></div></div><div className="footer-copyright">© {new Date().getFullYear()} One Call Home Solution Services · Nashik, Maharashtra</div></footer>; }
 
 function ContactPage() {
   const [form, setForm] = useState({ name: '', phone: '', email: '', message: '' });
@@ -169,6 +175,97 @@ function ContactPage() {
         </form>}
       </div>
     </section>
+  </main>;
+}
+
+function PrivacyPage() {
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  return <main className="legal-page">
+    <article className="legal-wrap">
+      <p className="eyebrow">Legal</p>
+      <h1>Privacy Policy</h1>
+      <p className="legal-updated">Last updated: August 2026</p>
+      <p>One Call Home Solution Services (“we”, “us”, or “our”) respects your privacy and is committed to protecting the information you provide when using our website and services.</p>
+      <p>By using our website or booking a service with us, you acknowledge the practices described in this Privacy Policy.</p>
+      <h2>1. Information We Collect</h2>
+      <p>When you use our website or book a service, we may collect information such as:</p>
+      <ul>
+        <li>Name</li>
+        <li>Mobile phone number</li>
+        <li>Email address, when provided</li>
+        <li>Service address and location details</li>
+        <li>Selected service and booking details</li>
+        <li>Preferred date and time</li>
+        <li>Price offers or booking-related messages</li>
+        <li>Payment information or payment screenshots where required</li>
+        <li>Messages submitted through our Contact Us form</li>
+      </ul>
+      <p>We only request information that is reasonably necessary to provide, manage, and support our services.</p>
+      <h2>2. How We Use Your Information</h2>
+      <p>We may use the information collected to:</p>
+      <ul>
+        <li>Process and manage service bookings</li>
+        <li>Contact you regarding your booking</li>
+        <li>Confirm, negotiate, reschedule, or update bookings</li>
+        <li>Provide service-related reminders and notifications</li>
+        <li>Respond to customer enquiries and support requests</li>
+        <li>Process or verify payments where applicable</li>
+        <li>Improve our services and customer experience</li>
+        <li>Maintain records necessary for business operations</li>
+      </ul>
+      <h2>3. Communication</h2>
+      <p>We may contact you using the phone number or email address you provide.</p>
+      <p>Service-related communications may be sent through available communication channels such as:</p>
+      <ul>
+        <li>SMS</li>
+        <li>WhatsApp</li>
+        <li>Email</li>
+        <li>Phone calls</li>
+      </ul>
+      <p>These communications may include booking confirmations, reminders, status updates, service-related information, and responses to customer enquiries.</p>
+      <h2>4. Third-Party Service Providers</h2>
+      <p>We may use trusted third-party services to operate parts of our website and provide our services.</p>
+      <p>These may include services used for:</p>
+      <ul>
+        <li>Database and application hosting</li>
+        <li>Email delivery</li>
+        <li>SMS communication</li>
+        <li>WhatsApp communication</li>
+        <li>Payment processing or payment verification</li>
+      </ul>
+      <p>These providers may process information as necessary to provide their respective services.</p>
+      <h2>5. Payment Information</h2>
+      <p>Where payment screenshots or payment-related information are submitted through our website, they may be stored and reviewed for payment verification and booking-related purposes.</p>
+      <p>We do not request or intentionally store unnecessary banking passwords, UPI PINs, card PINs, or other confidential authentication credentials.</p>
+      <h2>6. Data Security</h2>
+      <p>We take reasonable technical and organizational measures to protect customer information from unauthorized access, alteration, disclosure, or misuse.</p>
+      <p>However, no method of electronic storage or transmission over the internet can be guaranteed to be completely secure.</p>
+      <h2>7. Data Retention</h2>
+      <p>We retain customer and booking information for as long as reasonably necessary for providing services, customer support, business records, dispute resolution, security, and other legitimate business purposes.</p>
+      <p>Some information may be retained for longer when required by applicable legal or regulatory requirements.</p>
+      <h2>8. Your Information</h2>
+      <p>You may contact us if you have questions about the personal information we hold about you or if you believe your information requires correction.</p>
+      <p>Requests may be subject to reasonable verification to protect customer information and prevent unauthorized access.</p>
+      <h2>9. Cookies and Website Data</h2>
+      <p>Our website may use necessary technical mechanisms such as session information, browser storage, or similar technologies required for website functionality, authentication, and security.</p>
+      <p>We do not use customer information for purposes unrelated to operating and improving our services unless otherwise stated or required.</p>
+      <h2>10. Children’s Privacy</h2>
+      <p>Our services are intended for general customers and are not specifically directed toward children.</p>
+      <p>We do not knowingly collect personal information from children for purposes unrelated to providing our services.</p>
+      <h2>11. Changes to This Privacy Policy</h2>
+      <p>We may update this Privacy Policy from time to time to reflect changes to our services, technology, or applicable requirements.</p>
+      <p>Any changes will be published on this page with an updated “Last Updated” date.</p>
+      <h2>12. Contact Us</h2>
+      <p>If you have questions about this Privacy Policy or how your information is handled, you can contact us:</p>
+      <p><strong>One Call Home Solution Services</strong></p>
+      <div className="legal-contact">
+        <a className="contact-phone" href="tel:+918446570223"><Phone size={18} /> {PHONE}</a>
+        <a className="contact-phone" href="tel:+918788250223"><Phone size={18} /> {PHONE_ALT}</a>
+        <a className="contact-email" href={`mailto:${EMAIL}`}><Mail size={18} /> {EMAIL}</a>
+        <p className="contact-hours"><MapPin size={16} /> Serving Nashik and nearby areas</p>
+        <p className="contact-hours"><Clock size={16} /> Support hours: 9:00 AM – 9:00 PM</p>
+      </div>
+    </article>
   </main>;
 }
 

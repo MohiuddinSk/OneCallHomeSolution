@@ -167,6 +167,16 @@ header,footer{max-width:1280px;margin:auto;display:flex;align-items:center;justi
 .contact-page-lead{font-size:16px;line-height:1.7;max-width:460px;color:#6d8092;margin:0 0 28px}
 .contact-page-details{display:flex;flex-direction:column;gap:12px;max-width:420px}
 .contact-hours{display:flex;align-items:center;gap:8px;margin:4px 0 0;color:#092e5b;font-size:14px;font-weight:800}
+.legal-page{background:#eef6fb;padding:80px max(40px,calc((100vw - 1280px)/2)) 48px}
+.legal-wrap{max-width:800px;margin:0 auto;background:#fff;border:1px solid #dbe6ef;border-radius:28px;padding:40px;box-shadow:0 10px 30px rgba(20,58,91,.05)}
+.legal-wrap h1{font-size:clamp(2rem,5vw,3.2rem);font-weight:800;letter-spacing:-.065em;color:#092e5b;margin:10px 0 8px}
+.legal-updated{font-size:13px;font-weight:800;color:#e29b00;margin:0 0 24px}
+.legal-wrap h2{font-size:18px;font-weight:800;color:#092e5b;margin:28px 0 10px}
+.legal-wrap p{font-size:15px;line-height:1.7;color:#536b7f;margin:0 0 12px}
+.legal-wrap ul{margin:0 0 12px;padding-left:20px}
+.legal-wrap li{font-size:15px;line-height:1.7;color:#536b7f;margin:0 0 6px}
+.legal-wrap strong{color:#092e5b}
+.legal-contact{display:flex;flex-direction:column;gap:12px;max-width:420px;margin-top:16px}
 /* ====== Footer ====== */
 .site-footer{background:#062746;color:#b9ccda;padding:40px 40px 24px;max-width:none}
 .footer-wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
@@ -326,6 +336,8 @@ header{padding:18px 20px}
 .contact-actions{width:100%}
 .contact-actions .button,.contact-phone,.contact-email{width:100%;min-height:44px}
 .contact-page{padding:48px 20px}
+.legal-page{padding:48px 20px}
+.legal-wrap{padding:24px 20px;border-radius:20px}
 .contact-page-grid{grid-template-columns:1fr;gap:24px}
 .footer-wrap{gap:24px}
 .footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}
