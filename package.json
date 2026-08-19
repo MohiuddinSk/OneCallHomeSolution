@@ -3,12 +3,21 @@
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "client",
+    "server",
+    "shared"
+  ],
   "scripts": {
-    "dev": "concurrently -n client,server -c yellow,blue \"pnpm --filter @onecall/client dev\" \"pnpm --filter @onecall/server dev\"",
-    "build": "pnpm -r --if-present build",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "lint": "pnpm -r --if-present lint",
-    "start": "pnpm --filter @onecall/server start"
+    "dev": "concurrently -n client,server -c yellow,blue \"npm run dev --prefix client\" \"npm run dev --prefix server\"",
+    "build": "npm run build --prefix client && npm run build --prefix server",
+    "typecheck": "npm run typecheck --prefix shared && npm run typecheck --prefix client && npm run typecheck --prefix server",
+    "lint": "npm run lint --prefix shared && npm run lint --prefix client && npm run lint --prefix server",
+    "start": "node server/dist/index.js",
+    "pack:godaddy": "node scripts/pack-godaddy.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",

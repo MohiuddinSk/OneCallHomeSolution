@@ -10,7 +10,7 @@
     "lint": "eslint src --max-warnings=0"
   },
   "dependencies": {
-    "@onecall/shared": "workspace:*",
+    "@onecall/shared": "file:../shared",
     "lucide-react": "^1.31.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
@@ -19,6 +19,7 @@
     "@types/react": "^19.1.16",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.4",
+    "typescript": "^5.9.2",
     "vite": "^7.1.7"
   }
 }

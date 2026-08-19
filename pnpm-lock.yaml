@@ -30,7 +30,7 @@ importers:
   client:
     dependencies:
       '@onecall/shared':
-        specifier: workspace:*
+        specifier: file:../shared
         version: link:../shared
       lucide-react:
         specifier: ^1.31.0
@@ -51,6 +51,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^5.0.4
         version: 5.2.0(supports-color@8.1.1)(vite@7.3.6(@types/node@24.13.3)(tsx@4.23.12))
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
       vite:
         specifier: ^7.1.7
         version: 7.3.6(@types/node@24.13.3)(tsx@4.23.12)
@@ -58,7 +61,7 @@ importers:
   server:
     dependencies:
       '@onecall/shared':
-        specifier: workspace:*
+        specifier: file:../shared
         version: link:../shared
       bcryptjs:
         specifier: ^3.0.3
@@ -112,6 +115,9 @@ importers:
       tsx:
         specifier: ^4.20.5
         version: 4.23.12
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
 
   shared: {}
 

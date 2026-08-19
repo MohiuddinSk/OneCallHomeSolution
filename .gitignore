@@ -7,3 +7,5 @@ dist/
 .vite/
 coverage/
 *.tsbuildinfo
+.godaddy-stage/
+godaddy-deploy/
