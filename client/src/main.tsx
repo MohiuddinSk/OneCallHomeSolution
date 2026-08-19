@@ -58,7 +58,7 @@ const atTime = (value: string) => new Date(`1970-01-01T${value}`).toLocaleTimeSt
 const statusClass = (value: string) => `status-pill status-${value.toLowerCase().replaceAll('_', '-')}`;
 function scrollTo(section: string) {
   const run = () => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (location.hash.startsWith('#/contact') || location.hash.startsWith('#/privacy')) {
+  if (location.hash.startsWith('#/contact') || location.hash.startsWith('#/privacy') || location.hash.startsWith('#/terms')) {
     addEventListener('hashchange', () => run(), { once: true });
     location.hash = '#/';
     return;
@@ -73,6 +73,7 @@ function App() {
   const [adminRoute, setAdminRoute] = useState(location.hash.startsWith('#/admin'));
   const [contactRoute, setContactRoute] = useState(location.hash.startsWith('#/contact'));
   const [privacyRoute, setPrivacyRoute] = useState(location.hash.startsWith('#/privacy'));
+  const [termsRoute, setTermsRoute] = useState(location.hash.startsWith('#/terms'));
   const [bookingOpen, setBookingOpen] = useState(new URLSearchParams(location.search).get('book') === '1' || location.hash === '#/booking');
   const [bookingTarget, setBookingTarget] = useState<BookingTarget>({});
   useEffect(() => {
@@ -80,13 +81,15 @@ function App() {
       setAdminRoute(location.hash.startsWith('#/admin'));
       setContactRoute(location.hash.startsWith('#/contact'));
       setPrivacyRoute(location.hash.startsWith('#/privacy'));
+      setTermsRoute(location.hash.startsWith('#/terms'));
       if (location.hash === '#/booking') setBookingOpen(true);
     };
     addEventListener('hashchange', change); return () => removeEventListener('hashchange', change);
   }, []);
   const openBooking = (target: BookingTarget = {}) => { setBookingTarget(target); setBookingOpen(true); };
   if (adminRoute) return <Admin />;
-  return <><EmergencyBanner /><Header onBook={() => openBooking()} />{privacyRoute ? <PrivacyPage /> : contactRoute ? <ContactPage /> : <Home onBook={openBooking} />}<Footer onBook={() => openBooking()} />{bookingOpen && <BookingModal initialCategoryId={bookingTarget.categoryId} initialServiceId={bookingTarget.serviceId} onClose={() => setBookingOpen(false)} />}</>;
+  const page = termsRoute ? <TermsPage /> : privacyRoute ? <PrivacyPage /> : contactRoute ? <ContactPage /> : <Home onBook={openBooking} />;
+  return <><EmergencyBanner /><Header onBook={() => openBooking()} />{page}<Footer onBook={() => openBooking()} />{bookingOpen && <BookingModal initialCategoryId={bookingTarget.categoryId} initialServiceId={bookingTarget.serviceId} onClose={() => setBookingOpen(false)} />}</>;
 }
 
 function EmergencyBanner() { return <div className="emergency-banner"><Phone size={12} /> 24×7 emergency home assistance in Nashik · Call {PHONE} for urgent help</div>; }
@@ -128,7 +131,7 @@ function ServiceCategory({ name, services, onBook }: { name: string; services: S
 function How() { const steps = [[HomeIcon, 'Choose a service', 'Browse active services and select the type of help your home needs.'], [Clock, 'Request a time', 'Share your preferred date, time, address, and helpful notes.'], [BadgeCheck, 'Track your update', 'Our team reviews your request and you follow it privately with your order ID.']]; return <section className="how-section" id="how"><div className="how-header"><p className="eyebrow">How it works</p><h2>Simple from request to service.</h2></div><div className="how-steps">{steps.map(([Icon, title, text], index) => { const StepIcon = Icon as typeof HomeIcon; return <article className="how-step" key={title as string}><b>0{index + 1}</b><StepIcon size={27} /><h3>{title as string}</h3><p>{text as string}</p></article>; })}</div></section>; }
 function WorkerInterest() { const [sent, setSent] = useState(false); const [form, setForm] = useState({ name: '', phone: '', area: '', skills: '' }); const submit = (event: FormEvent) => { event.preventDefault(); if (form.name && form.phone && form.area && form.skills) setSent(true); }; return <section className="worker-section" id="workers"><div className="worker-grid"><div className="worker-left"><p className="eyebrow worker-kicker">Work with us</p><h2>Use your skills to help local homes.</h2><p className="worker-desc">Are you a trusted cleaner, technician, driver, or care professional in Nashik? Tell us about your experience.</p><ul className="worker-benefits"><li><span className="check"><Check size={11} /></span> Flexible local opportunities</li><li><span className="check"><Check size={11} /></span> A simple way to share your skills</li><li><span className="check"><Check size={11} /></span> Our team will review your interest</li></ul></div><div className="worker-card">{sent ? <div className="worker-success"><span className="check"><Check size={24} /></span><h3>Thanks for your interest.</h3><p>Your details have been kept in this browser session for this acknowledgement only; this form is not currently submitted to the service system. Please call us to discuss joining the team.</p></div> : <form onSubmit={submit}><div className="worker-form-header"><span className="worker-form-icon"><BriefcaseBusiness size={20} /></span><div><h3>Join our local network</h3><p>Share a few details and our team can discuss next steps.</p></div></div><div className="worker-fields"><Field label="Your name *"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field><Field label="Phone number *"><input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></Field><Field label="Area *"><input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} required /></Field><Field label="Primary skills *"><input value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} required /></Field></div><button className="worker-submit"><BriefcaseBusiness size={17} /> Send my interest</button></form>}</div></div></section>; }
 function Contact({ onBook }: { onBook: () => void }) { return <section className="contact-section"><div className="contact-wrap"><div><p className="contact-kicker">Need help today?</p><h2>We’re one call away.</h2></div><div className="contact-actions"><a className="contact-phone" href="tel:+918446570223"><Phone size={18} /> Call {PHONE}</a><a className="contact-email" href={`mailto:${EMAIL}`}><MapPin size={18} /> Email the team</a><button className="button" onClick={onBook}>Request booking</button></div></div></section>; }
-function Footer({ onBook }: { onBook: () => void }) { return <footer className="site-footer"><div className="footer-wrap"><div><Brand light /><p className="footer-tagline">One trusted solution for all your home needs, serving Nashik and nearby areas.</p></div><div className="footer-links"><button onClick={() => scrollTo('services')}>Services</button><button onClick={() => scrollTo('tracker')}>Track booking</button><button onClick={() => scrollTo('how')}>How it works</button><button onClick={() => scrollTo('workers')}>Join our team</button><a href="#/contact">Contact us</a><a href="#/privacy">Privacy Policy</a><a href="tel:+918446570223">{PHONE}</a><a href={`mailto:${EMAIL}`}>{EMAIL}</a><a href="#/admin">Admin sign in</a><button onClick={onBook}>Book a service</button></div></div><div className="footer-copyright">© {new Date().getFullYear()} One Call Home Solution Services · Nashik, Maharashtra</div></footer>; }
+function Footer({ onBook }: { onBook: () => void }) { return <footer className="site-footer"><div className="footer-wrap"><div><Brand light /><p className="footer-tagline">One trusted solution for all your home needs, serving Nashik and nearby areas.</p></div><div className="footer-links"><button onClick={() => scrollTo('services')}>Services</button><button onClick={() => scrollTo('tracker')}>Track booking</button><button onClick={() => scrollTo('how')}>How it works</button><button onClick={() => scrollTo('workers')}>Join our team</button><a href="tel:+918446570223">{PHONE}</a><a href={`mailto:${EMAIL}`}>{EMAIL}</a><a href="#/admin">Admin sign in</a><button onClick={onBook}>Book a service</button></div></div><nav className="footer-legal" aria-label="Legal"><a href="#/contact">Contact Us</a><a href="#/privacy">Privacy Policy</a><a href="#/terms">Terms & Conditions</a></nav><div className="footer-copyright">© {new Date().getFullYear()} One Call Home Solution Services · Nashik, Maharashtra</div></footer>; }
 
 function ContactPage() {
   const [form, setForm] = useState({ name: '', phone: '', email: '', message: '' });
@@ -265,6 +268,38 @@ function PrivacyPage() {
         <p className="contact-hours"><MapPin size={16} /> Serving Nashik and nearby areas</p>
         <p className="contact-hours"><Clock size={16} /> Support hours: 9:00 AM – 9:00 PM</p>
       </div>
+    </article>
+  </main>;
+}
+
+function TermsPage() {
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  return <main className="legal-page">
+    <article className="legal-wrap">
+      <p className="eyebrow">Legal</p>
+      <h1>Terms & Conditions</h1>
+      <p className="legal-updated">Last updated: August 2026</p>
+      <p>These Terms & Conditions apply to the use of the website and services of One Call Home Solution Services.</p>
+      <p>By using our website or booking a service with us, you acknowledge these Terms & Conditions.</p>
+      <h2>1. About Us</h2>
+      <p><strong>One Call Home Solution Services</strong> provides home services in Nashik and nearby areas.</p>
+      <h2>2. Service Area</h2>
+      <p>We serve Nashik and nearby areas.</p>
+      <h2>3. Support Hours</h2>
+      <p>Support hours are 9:00 AM – 9:00 PM.</p>
+      <h2>4. Contact</h2>
+      <p>You can contact us using the phone numbers or email address below.</p>
+      <div className="legal-contact">
+        <a className="contact-phone" href="tel:+918446570223"><Phone size={18} /> {PHONE}</a>
+        <a className="contact-phone" href="tel:+918788250223"><Phone size={18} /> {PHONE_ALT}</a>
+        <a className="contact-email" href={`mailto:${EMAIL}`}><Mail size={18} /> {EMAIL}</a>
+        <p className="contact-hours"><MapPin size={16} /> Serving Nashik and nearby areas</p>
+        <p className="contact-hours"><Clock size={16} /> Support hours: 9:00 AM – 9:00 PM</p>
+      </div>
+      <h2>5. Privacy</h2>
+      <p>How we handle personal information is described in our <a href="#/privacy">Privacy Policy</a>.</p>
+      <h2>6. Changes to These Terms</h2>
+      <p>We may update these Terms & Conditions from time to time. Any changes will be published on this page with an updated “Last Updated” date.</p>
     </article>
   </main>;
 }
