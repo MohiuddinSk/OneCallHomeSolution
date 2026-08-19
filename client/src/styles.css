@@ -20,7 +20,7 @@ header,footer{max-width:1280px;margin:auto;display:flex;align-items:center;justi
 .site-header nav{display:flex;align-items:center;gap:28px}
 .site-header nav a{font-size:14px;font-weight:700;color:#587186;text-decoration:none;transition:color .15s}
 .site-header nav a:hover{color:#092e5b}
-.nav-link{border:0;background:transparent;padding:0;font-size:14px;font-weight:700;color:#587186;cursor:pointer;transition:color .15s}.nav-link:hover{color:#092e5b}
+.nav-link{border:0;background:transparent;padding:0;font-size:14px;font-weight:700;color:#587186;cursor:pointer;text-decoration:none;transition:color .15s}.nav-link:hover{color:#092e5b}
 .desktop-actions{display:flex;align-items:center;gap:12px}
 .phone-link{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:#092e5b;text-decoration:none}
 .mobile-toggle{display:none;place-items:center;width:40px;height:40px;border:0;border-radius:9999px;background:#eef5f9;color:#092e5b;font-size:18px}
