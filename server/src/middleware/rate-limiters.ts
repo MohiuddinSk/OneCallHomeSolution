@@ -13,3 +13,4 @@ function createLimiter(windowMs: number, limit: number) {
 export const bookingLimiter = createLimiter(15 * 60 * 1000, 10);
 export const trackingLimiter = createLimiter(15 * 60 * 1000, 30);
 export const negotiationLimiter = createLimiter(15 * 60 * 1000, 15);
+export const contactLimiter = createLimiter(15 * 60 * 1000, 8);

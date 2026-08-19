@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, type ReactNode, StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, BadgeCheck, BriefcaseBusiness, Check, ChevronRight, Clock, Eye, Home as HomeIcon, Leaf, LockKeyhole, MapPin, Menu, Phone, ShieldCheck, Sparkles, Upload, UserRound, Wrench, X } from 'lucide-react';
+import { ArrowRight, BadgeCheck, BriefcaseBusiness, Check, ChevronRight, Clock, Eye, Home as HomeIcon, Leaf, LockKeyhole, Mail, MapPin, Menu, Phone, ShieldCheck, Sparkles, Upload, UserRound, Wrench, X } from 'lucide-react';
 import { api, type AdminBooking, type AdminService, type Booking, type Service, type Worker } from './api.js';
 import './styles.css';
 
@@ -25,6 +25,7 @@ function availableBookingSlots(requestedDate: string) {
   return adminTimeSlots.filter((slot) => slot.value > now.time);
 }
 const PHONE = '84465 70223';
+const PHONE_ALT = '87882 50223';
 const EMAIL = 'onecallhomeservices08@gmail.com';
 const UPI_ID = '8788250223@ibl';
 const clientApiBase = location.hostname === 'localhost' && location.port === '5173' ? 'http://localhost:3000' : '';
@@ -55,22 +56,32 @@ const pretty = (value: string) => value.replaceAll('_', ' ').toLowerCase().repla
 const money = (value: string | null) => value === null ? 'Price on request' : `₹${Number(value).toLocaleString('en-IN')}`;
 const atTime = (value: string) => new Date(`1970-01-01T${value}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const statusClass = (value: string) => `status-pill status-${value.toLowerCase().replaceAll('_', '-')}`;
-function scrollTo(section: string) { document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function scrollTo(section: string) {
+  const run = () => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (location.hash.startsWith('#/contact')) {
+    addEventListener('hashchange', () => run(), { once: true });
+    location.hash = '#/';
+    return;
+  }
+  run();
+}
+function openContact() { location.hash = '#/contact'; }
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}</label>; }
 function Notice({ children }: { children: ReactNode }) { return <p className="notice error">{children}</p>; }
 function SuccessNotice({ children }: { children: ReactNode }) { return <p className="notice success">{children}</p>; }
 
 function App() {
   const [adminRoute, setAdminRoute] = useState(location.hash.startsWith('#/admin'));
+  const [contactRoute, setContactRoute] = useState(location.hash.startsWith('#/contact'));
   const [bookingOpen, setBookingOpen] = useState(new URLSearchParams(location.search).get('book') === '1' || location.hash === '#/booking');
   const [bookingTarget, setBookingTarget] = useState<BookingTarget>({});
   useEffect(() => {
-    const change = () => { setAdminRoute(location.hash.startsWith('#/admin')); if (location.hash === '#/booking') setBookingOpen(true); };
+    const change = () => { setAdminRoute(location.hash.startsWith('#/admin')); setContactRoute(location.hash.startsWith('#/contact')); if (location.hash === '#/booking') setBookingOpen(true); };
     addEventListener('hashchange', change); return () => removeEventListener('hashchange', change);
   }, []);
   const openBooking = (target: BookingTarget = {}) => { setBookingTarget(target); setBookingOpen(true); };
   if (adminRoute) return <Admin />;
-  return <><EmergencyBanner /><Header onBook={() => openBooking()} /><Home onBook={openBooking} /><Footer onBook={() => openBooking()} />{bookingOpen && <BookingModal initialCategoryId={bookingTarget.categoryId} initialServiceId={bookingTarget.serviceId} onClose={() => setBookingOpen(false)} />}</>;
+  return <><EmergencyBanner /><Header onBook={() => openBooking()} />{contactRoute ? <ContactPage /> : <Home onBook={openBooking} />}<Footer onBook={() => openBooking()} />{bookingOpen && <BookingModal initialCategoryId={bookingTarget.categoryId} initialServiceId={bookingTarget.serviceId} onClose={() => setBookingOpen(false)} />}</>;
 }
 
 function EmergencyBanner() { return <div className="emergency-banner"><Phone size={12} /> 24×7 emergency home assistance in Nashik · Call {PHONE} for urgent help</div>; }
@@ -78,7 +89,7 @@ function Brand({ light = false, logo = false }: { light?: boolean; logo?: boolea
 function Header({ onBook }: { onBook: () => void }) {
   const [menu, setMenu] = useState(false);
   const link = (id: string) => () => { scrollTo(id); setMenu(false); };
-  return <header className="site-header"><Brand logo /><nav aria-label="Main navigation"><button className="nav-link" onClick={link('services')}>Services</button><button className="nav-link" onClick={link('tracker')}>Track booking</button><button className="nav-link" onClick={link('how')}>How it works</button><button className="nav-link" onClick={link('workers')}>Join our team</button><button className="nav-link" onClick={link('contact')}>Contact</button></nav><div className="desktop-actions"><a className="phone-link" href="tel:+918446570223"><Phone size={16} /> {PHONE}</a><button className="button small" onClick={onBook}>Book a service</button></div><button className="mobile-toggle" aria-label="Toggle menu" onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>{menu && <div className="mobile-menu"><button className="nav-link" onClick={link('services')}>Services</button><button className="nav-link" onClick={link('tracker')}>Track booking</button><button className="nav-link" onClick={link('how')}>How it works</button><button className="nav-link" onClick={link('workers')}>Join our team</button><button className="nav-link" onClick={link('contact')}>Contact</button><button className="button" onClick={() => { setMenu(false); onBook(); }}>Book a service</button></div>}</header>;
+  return <header className="site-header"><Brand logo /><nav aria-label="Main navigation"><button className="nav-link" onClick={link('services')}>Services</button><button className="nav-link" onClick={link('tracker')}>Track booking</button><button className="nav-link" onClick={link('how')}>How it works</button><button className="nav-link" onClick={link('workers')}>Join our team</button><button className="nav-link" onClick={() => { setMenu(false); openContact(); }}>Contact</button></nav><div className="desktop-actions"><a className="phone-link" href="tel:+918446570223"><Phone size={16} /> {PHONE}</a><button className="button small" onClick={onBook}>Book a service</button></div><button className="mobile-toggle" aria-label="Toggle menu" onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>{menu && <div className="mobile-menu"><button className="nav-link" onClick={link('services')}>Services</button><button className="nav-link" onClick={link('tracker')}>Track booking</button><button className="nav-link" onClick={link('how')}>How it works</button><button className="nav-link" onClick={link('workers')}>Join our team</button><button className="nav-link" onClick={() => { setMenu(false); openContact(); }}>Contact</button><button className="button" onClick={() => { setMenu(false); onBook(); }}>Book a service</button></div>}</header>;
 }
 
 function Home({ onBook }: { onBook: (target?: BookingTarget) => void }) {
@@ -112,7 +123,55 @@ function ServiceCategory({ name, services, onBook }: { name: string; services: S
 function How() { const steps = [[HomeIcon, 'Choose a service', 'Browse active services and select the type of help your home needs.'], [Clock, 'Request a time', 'Share your preferred date, time, address, and helpful notes.'], [BadgeCheck, 'Track your update', 'Our team reviews your request and you follow it privately with your order ID.']]; return <section className="how-section" id="how"><div className="how-header"><p className="eyebrow">How it works</p><h2>Simple from request to service.</h2></div><div className="how-steps">{steps.map(([Icon, title, text], index) => { const StepIcon = Icon as typeof HomeIcon; return <article className="how-step" key={title as string}><b>0{index + 1}</b><StepIcon size={27} /><h3>{title as string}</h3><p>{text as string}</p></article>; })}</div></section>; }
 function WorkerInterest() { const [sent, setSent] = useState(false); const [form, setForm] = useState({ name: '', phone: '', area: '', skills: '' }); const submit = (event: FormEvent) => { event.preventDefault(); if (form.name && form.phone && form.area && form.skills) setSent(true); }; return <section className="worker-section" id="workers"><div className="worker-grid"><div className="worker-left"><p className="eyebrow worker-kicker">Work with us</p><h2>Use your skills to help local homes.</h2><p className="worker-desc">Are you a trusted cleaner, technician, driver, or care professional in Nashik? Tell us about your experience.</p><ul className="worker-benefits"><li><span className="check"><Check size={11} /></span> Flexible local opportunities</li><li><span className="check"><Check size={11} /></span> A simple way to share your skills</li><li><span className="check"><Check size={11} /></span> Our team will review your interest</li></ul></div><div className="worker-card">{sent ? <div className="worker-success"><span className="check"><Check size={24} /></span><h3>Thanks for your interest.</h3><p>Your details have been kept in this browser session for this acknowledgement only; this form is not currently submitted to the service system. Please call us to discuss joining the team.</p></div> : <form onSubmit={submit}><div className="worker-form-header"><span className="worker-form-icon"><BriefcaseBusiness size={20} /></span><div><h3>Join our local network</h3><p>Share a few details and our team can discuss next steps.</p></div></div><div className="worker-fields"><Field label="Your name *"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field><Field label="Phone number *"><input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required /></Field><Field label="Area *"><input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} required /></Field><Field label="Primary skills *"><input value={form.skills} onChange={(e) => setForm({ ...form, skills: e.target.value })} required /></Field></div><button className="worker-submit"><BriefcaseBusiness size={17} /> Send my interest</button></form>}</div></div></section>; }
 function Contact({ onBook }: { onBook: () => void }) { return <section className="contact-section" id="contact"><div className="contact-wrap"><div><p className="contact-kicker">Need help today?</p><h2>We’re one call away.</h2></div><div className="contact-actions"><a className="contact-phone" href="tel:+918446570223"><Phone size={18} /> Call {PHONE}</a><a className="contact-email" href={`mailto:${EMAIL}`}><MapPin size={18} /> Email the team</a><button className="button" onClick={onBook}>Request booking</button></div></div></section>; }
-function Footer({ onBook }: { onBook: () => void }) { return <footer className="site-footer"><div className="footer-wrap"><div><Brand light /><p className="footer-tagline">One trusted solution for all your home needs, serving Nashik and nearby areas.</p></div><div className="footer-links"><button onClick={() => scrollTo('services')}>Services</button><button onClick={() => scrollTo('tracker')}>Track booking</button><button onClick={() => scrollTo('how')}>How it works</button><button onClick={() => scrollTo('workers')}>Join our team</button><a href="tel:+918446570223">{PHONE}</a><a href={`mailto:${EMAIL}`}>{EMAIL}</a><a href="#/admin">Admin sign in</a><button onClick={onBook}>Book a service</button></div></div><div className="footer-copyright">© {new Date().getFullYear()} One Call Home Solution Services · Nashik, Maharashtra</div></footer>; }
+function Footer({ onBook }: { onBook: () => void }) { return <footer className="site-footer"><div className="footer-wrap"><div><Brand light /><p className="footer-tagline">One trusted solution for all your home needs, serving Nashik and nearby areas.</p></div><div className="footer-links"><button onClick={() => scrollTo('services')}>Services</button><button onClick={() => scrollTo('tracker')}>Track booking</button><button onClick={() => scrollTo('how')}>How it works</button><button onClick={() => scrollTo('workers')}>Join our team</button><button onClick={openContact}>Contact us</button><a href="tel:+918446570223">{PHONE}</a><a href={`mailto:${EMAIL}`}>{EMAIL}</a><a href="#/admin">Admin sign in</a><button onClick={onBook}>Book a service</button></div></div><div className="footer-copyright">© {new Date().getFullYear()} One Call Home Solution Services · Nashik, Maharashtra</div></footer>; }
+
+function ContactPage() {
+  const [form, setForm] = useState({ name: '', phone: '', email: '', message: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState(false);
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!form.name.trim() || !form.phone.trim() || !form.message.trim()) return setError('Please enter your name, mobile number, and message.');
+    setBusy(true); setError('');
+    try {
+      await api.submitContact({ name: form.name.trim(), phone: form.phone, email: form.email.trim() || undefined, message: form.message.trim() });
+      setSent(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not send your message. Please call us.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <main className="contact-page">
+    <section className="contact-page-grid">
+      <div className="contact-page-intro">
+        <p className="eyebrow">Contact us</p>
+        <h1>One Call Home Solution</h1>
+        <p className="contact-page-lead">Serving Nashik and nearby areas. Call, email, or send a message and our team will help you with home services.</p>
+        <div className="contact-page-details">
+          <a className="contact-phone" href="tel:+918446570223"><Phone size={18} /> {PHONE}</a>
+          <a className="contact-phone" href="tel:+918788250223"><Phone size={18} /> {PHONE_ALT}</a>
+          <a className="contact-email" href={`mailto:${EMAIL}`}><Mail size={18} /> {EMAIL}</a>
+          <p className="contact-hours"><Clock size={16} /> Support hours: 9:00 AM – 9:00 PM</p>
+        </div>
+      </div>
+      <div className="worker-card">
+        {sent ? <div className="worker-success"><span className="check"><Check size={24} /></span><h3>Message sent.</h3><p>Thank you. We have received your message and will get back to you during support hours.</p></div> : <form onSubmit={submit} noValidate>
+          <div className="worker-form-header"><span className="worker-form-icon"><Mail size={20} /></span><div><h3>Send a message</h3><p>Share your details and we will respond as soon as we can.</p></div></div>
+          <Field label="Name *"><input autoComplete="name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required /></Field>
+          <Field label="Mobile number *"><input type="tel" autoComplete="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value.replace(/\s+/g, '') })} required /></Field>
+          <Field label="Email"><input type="email" autoComplete="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></Field>
+          <Field label="Message *"><textarea rows={4} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} required /></Field>
+          {error && <p className="booking-error">{error}</p>}
+          <button className="worker-submit" disabled={busy}>{busy ? 'Sending…' : <>Send message <ArrowRight size={17} /></>}</button>
+        </form>}
+      </div>
+    </section>
+  </main>;
+}
 
 function BookingModal({ initialCategoryId = '', initialServiceId = '', onClose }: { initialCategoryId?: string; initialServiceId?: string; onClose: () => void }) {
   const [services, setServices] = useState<Service[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [receipt, setReceipt] = useState<BookingReceipt>(); const [file, setFile] = useState<File>(); const [preview, setPreview] = useState('');

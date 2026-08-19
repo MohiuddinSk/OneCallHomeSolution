@@ -148,6 +148,7 @@ header,footer{max-width:1280px;margin:auto;display:flex;align-items:center;justi
 .worker-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .worker-submit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;background:#f8bd18;color:#092e5b;border-radius:9999px;padding:14px;margin-top:20px;font-size:14px;font-weight:800;cursor:pointer;transition:background .15s}
 .worker-submit:hover{background:#ffd04a}
+.worker-submit:disabled{opacity:.6;cursor:not-allowed}
 .worker-success{text-align:center;padding:32px}
 .worker-success .check{width:56px;height:56px;font-size:24px;margin:0 auto 16px}
 .worker-success h3{font-size:24px;font-weight:800;letter-spacing:-.04em;color:#092e5b;margin:0 0 8px}
@@ -159,7 +160,13 @@ header,footer{max-width:1280px;margin:auto;display:flex;align-items:center;justi
 .contact-wrap h2{font-size:36px;font-weight:800;letter-spacing:-.06em;color:#092e5b;margin:8px 0 0}
 .contact-actions{display:flex;flex-direction:column;gap:12px}
 .contact-phone{display:flex;align-items:center;justify-content:center;gap:8px;background:#092e5b;color:#fff;border-radius:9999px;padding:16px 24px;font-size:14px;font-weight:800;text-decoration:none}
-.contact-email{display:flex;align-items:center;justify-content:center;gap:8px;border:2px solid rgba(9,46,91,.2);color:#092e5b;border-radius:9999px;padding:14px 24px;font-size:14px;font-weight:800;text-decoration:none}
+.contact-email{display:flex;align-items:center;justify-content:center;gap:8px;border:2px solid rgba(9,46,91,.2);color:#092e5b;border-radius:9999px;padding:14px 24px;font-size:14px;font-weight:800;text-decoration:none;overflow-wrap:anywhere}
+.contact-page{background:#eef6fb;padding:80px max(40px,calc((100vw - 1280px)/2)) 48px}
+.contact-page-grid{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:.9fr 1.1fr;gap:40px;align-items:start}
+.contact-page-intro h1{font-size:clamp(2rem,5vw,3.4rem);font-weight:800;letter-spacing:-.065em;color:#092e5b;margin:10px 0 16px}
+.contact-page-lead{font-size:16px;line-height:1.7;max-width:460px;color:#6d8092;margin:0 0 28px}
+.contact-page-details{display:flex;flex-direction:column;gap:12px;max-width:420px}
+.contact-hours{display:flex;align-items:center;gap:8px;margin:4px 0 0;color:#092e5b;font-size:14px;font-weight:800}
 /* ====== Footer ====== */
 .site-footer{background:#062746;color:#b9ccda;padding:40px 40px 24px;max-width:none}
 .footer-wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
@@ -269,13 +276,14 @@ footer{border-top:1px solid #dfe7e2;margin-top:50px;max-width:none;padding-left:
 footer>div:last-child{display:flex;gap:16px}
 footer .text-link{margin:0}
 /* ====== Responsive ====== */
-.hero-grid > *,.tracker-grid > *,.worker-grid > *,.service-cards-grid > *,.booking-modal,.admin-panel,.admin-detail{min-width:0}
+.hero-grid > *,.tracker-grid > *,.worker-grid > *,.contact-page-grid > *,.service-cards-grid > *,.booking-modal,.admin-panel,.admin-detail{min-width:0}
 .booking-row small,.booking-row strong,.tracker-meta strong,.admin-detail p,.admin-detail-grid p,.admin-notes,.booking-success h2,.field input,.field textarea,.field select,.status-top p,.contact-wrap a,.footer-links a,.upi-panel strong{overflow-wrap:anywhere;word-break:break-word}
 @media(max-width:1024px){
 .hero-grid{grid-template-columns:1fr;gap:40px}
 .hero-quick-pick{max-width:none;margin-left:0;margin-top:8px}
 .service-cards-grid{grid-template-columns:repeat(2,1fr)}
 .worker-grid{grid-template-columns:1fr;gap:32px}
+.contact-page-grid{grid-template-columns:1fr;gap:32px}
 .tracker-grid{grid-template-columns:1fr;gap:28px}
 .stats-grid{grid-template-columns:repeat(2,1fr)}
 .how-steps{grid-template-columns:repeat(2,1fr)}
@@ -317,6 +325,8 @@ header{padding:18px 20px}
 .contact-wrap{flex-direction:column;align-items:stretch}
 .contact-actions{width:100%}
 .contact-actions .button,.contact-phone,.contact-email{width:100%;min-height:44px}
+.contact-page{padding:48px 20px}
+.contact-page-grid{grid-template-columns:1fr;gap:24px}
 .footer-wrap{gap:24px}
 .footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}
 .site-footer{padding:32px 20px 20px}

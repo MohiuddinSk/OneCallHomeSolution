@@ -21,6 +21,7 @@ export const api = {
   listServices: () => request<Service[]>('/api/services'),
   getService: (id: string) => request<Service>(`/api/services/${encodeURIComponent(id)}`),
   createBooking: (input: Record<string, unknown>) => request<{ orderId: string; status: string; negotiationStatus: string; originalPrice: string | null; customerOffer: string | null; requestedDate: string; requestedTime: string; paymentMethod: string; paymentVerificationStatus: string }>('/api/bookings', { method: 'POST', body: JSON.stringify(sanitizePhoneInput(input)) }),
+  submitContact: (input: Record<string, unknown>) => request<{ id: string }>('/api/contact', { method: 'POST', body: JSON.stringify(sanitizePhoneInput(input)) }),
   uploadScreenshot: (orderId: string, phone: string, file: File) => {
     const form = new FormData();
     form.append('phone', sanitizePhone(phone));
