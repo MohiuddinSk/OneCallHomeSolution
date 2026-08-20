@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 export type DbDialect = 'postgres' | 'mysql';
 export type SqlStatement = string | { postgres: string; mysql: string };
 export type DatabaseRow = QueryResultRow | RowDataPacket;
+export type MySqlOperation = string;
 
 export function sql(postgres: string, mysql: string): SqlStatement {
   // String-like so existing narrow test doubles can inspect SQL; drivers select
@@ -16,13 +17,22 @@ function resolve(statement: SqlStatement, dialect: DbDialect) {
   return typeof statement === 'string' ? statement : statement[dialect];
 }
 
+function commandType(text: string) {
+  return text.trim().split(/\s+/, 1)[0]?.toUpperCase() || 'UNKNOWN';
+}
+
+function reportUnsupportedPreparedStatement(operation: MySqlOperation | undefined, protocol: 'query' | 'execute', text: string, error: unknown) {
+  if (!operation || !(error instanceof Error) || !('code' in error) || error.code !== 'ER_UNSUPPORTED_PS') return;
+  console.error('MySQL operation failed', { operation, protocol, command: commandType(text), code: 'ER_UNSUPPORTED_PS' });
+}
+
 export interface DatabaseClient {
   readonly dialect: DbDialect;
-  query<Row extends DatabaseRow = DatabaseRow>(text: SqlStatement, values?: readonly unknown[]): Promise<{ rows: Row[]; rowCount: number | null }>;
+  query<Row extends DatabaseRow = DatabaseRow>(text: SqlStatement, values?: readonly unknown[], operation?: MySqlOperation): Promise<{ rows: Row[]; rowCount: number | null }>;
 }
 
 export interface TransactionClient extends DatabaseClient {
-  command(text: string): Promise<void>;
+  command(text: string, operation?: MySqlOperation): Promise<void>;
   release(): void;
 }
 
@@ -31,10 +41,15 @@ export interface Database extends DatabaseClient {
   end(): Promise<void>;
 }
 
+async function mysqlCommand(connection: PoolConnection, text: string, operation: MySqlOperation) {
+  try { await connection.query(text); }
+  catch (error) { reportUnsupportedPreparedStatement(operation, 'query', text, error); throw error; }
+}
+
 async function configureMySqlConnection(connection: PoolConnection) {
-  await connection.query("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
-  await connection.query("SET time_zone = '+00:00'");
-  try { await connection.query("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_TRANS_TABLES')"); }
+  await mysqlCommand(connection, "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci", 'seed-session-charset');
+  await mysqlCommand(connection, "SET time_zone = '+00:00'", 'seed-session-timezone');
+  try { await mysqlCommand(connection, "SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_TRANS_TABLES')", 'seed-session-strict-mode'); }
   catch { /* Managed MySQL may restrict sql_mode changes; the schema still supplies supported constraints. */ }
 }
 
@@ -59,12 +74,18 @@ export function createMySqlDatabase(pool: MySqlPool): Database {
   let closing: Promise<void> | undefined;
   const wrap = (connection: PoolConnection): TransactionClient => ({
     dialect: 'mysql',
-    async query<Row extends DatabaseRow = DatabaseRow>(text: SqlStatement, values?: readonly unknown[]) {
-      const [result] = await connection.execute(resolve(text, 'mysql'), values as never);
+    async query<Row extends DatabaseRow = DatabaseRow>(text: SqlStatement, values?: readonly unknown[], operation?: MySqlOperation) {
+      const statement = resolve(text, 'mysql');
+      let result: Awaited<ReturnType<PoolConnection['execute']>>[0];
+      try { [result] = await connection.execute(statement, values as never); }
+      catch (error) { reportUnsupportedPreparedStatement(operation, 'execute', statement, error); throw error; }
       if (Array.isArray(result)) return { rows: result as Row[], rowCount: result.length };
       return { rows: [], rowCount: (result as ResultSetHeader).affectedRows };
     },
-    async command(text: string) { await connection.query(text); },
+    async command(text: string, operation?: MySqlOperation) {
+      try { await connection.query(text); }
+      catch (error) { reportUnsupportedPreparedStatement(operation, 'query', text, error); throw error; }
+    },
     release: () => connection.release()
   });
   const acquire = async () => {
@@ -93,20 +114,22 @@ function mysqlDatabase(): Database {
 
 export const database: Database = env.DB_DIALECT === 'mysql' ? mysqlDatabase() : postgresDatabase();
 
-async function transactionCommand(client: TransactionClient, text: string) {
-  if (typeof client.command === 'function') await client.command(text);
-  else await client.query(text);
+type TransactionDiagnostics = { begin?: MySqlOperation; commit?: MySqlOperation; rollback?: MySqlOperation };
+
+async function transactionCommand(client: TransactionClient, text: string, operation?: MySqlOperation) {
+  if (typeof client.command === 'function') await client.command(text, operation);
+  else await client.query(text, undefined, operation);
 }
 
-export async function withTransaction<T>(db: Database, operation: (client: TransactionClient) => Promise<T>): Promise<T> {
+export async function withTransaction<T>(db: Database, operation: (client: TransactionClient) => Promise<T>, diagnostics?: TransactionDiagnostics): Promise<T> {
   const client = await db.connect();
   try {
-    await transactionCommand(client, db.dialect === 'mysql' ? 'START TRANSACTION' : 'BEGIN');
+    await transactionCommand(client, db.dialect === 'mysql' ? 'START TRANSACTION' : 'BEGIN', diagnostics?.begin);
     const result = await operation(client);
-    await transactionCommand(client, 'COMMIT');
+    await transactionCommand(client, 'COMMIT', diagnostics?.commit);
     return result;
   } catch (error) {
-    try { await transactionCommand(client, 'ROLLBACK'); } catch { /* Preserve the original failure. */ }
+    try { await transactionCommand(client, 'ROLLBACK', diagnostics?.rollback); } catch { /* Preserve the original failure. */ }
     throw error;
   } finally {
     client.release();
