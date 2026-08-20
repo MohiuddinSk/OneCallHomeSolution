@@ -1,23 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { database, withTransaction } from '../db/pool.js';
+import { database, withTransaction, type Database } from '../db/pool.js';
 
 type Category = { name: string; slug: string; description: string };
 type Service = { categorySlug: string; name: string; slug: string; description: string };
 
-export async function runMySqlSeed() {
-  if (database.dialect !== 'mysql') throw new Error('Set DB_DIALECT=mysql before running mysql:seed');
+export async function runMySqlSeed(target: Database = database) {
+  if (target.dialect !== 'mysql') throw new Error('Set DB_DIALECT=mysql before running mysql:seed');
   const seedPath = fileURLToPath(new URL('../../../supabase/migrations/20260813000200_seed_service_catalog.sql', import.meta.url));
   const pricePath = fileURLToPath(new URL('../../../supabase/migrations/20260820000100_update_service_starting_prices.sql', import.meta.url));
   const seed = await readFile(seedPath, 'utf8'); const pricesSql = await readFile(pricePath, 'utf8');
   const categorySection = seed.slice(seed.indexOf('insert into public.service_categories'), seed.indexOf('on conflict (slug) do update'));
   const serviceSection = seed.slice(seed.indexOf("('home-cleaning', 'House Cleaning'"), seed.indexOf(') as seeded'));
-  const tuple = /\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)'\)/g;
-  const categories: Category[] = [...categorySection.matchAll(tuple)].map(([, name, slug, description]) => ({ name: name!, slug: slug!, description: description! }));
-  const services: Service[] = [...serviceSection.matchAll(tuple)].map(([, categorySlug, name, slug, description]) => ({ categorySlug: categorySlug!, name: name!, slug: slug!, description: description! }));
+  const categoryTuple = /\('([^']+)',\s*'([^']+)',\s*'([^']+)'\)/g;
+  const serviceTuple = /\('([^']+)',\s*'([^']+)',\s*'([^']+)',\s*'([^']+)'\)/g;
+  const categories: Category[] = [...categorySection.matchAll(categoryTuple)].map(([, name, slug, description]) => ({ name: name!, slug: slug!, description: description! }));
+  const services: Service[] = [...serviceSection.matchAll(serviceTuple)].map(([, categorySlug, name, slug, description]) => ({ categorySlug: categorySlug!, name: name!, slug: slug!, description: description! }));
+  if (categories.length !== 8 || services.length !== 44) throw new Error('Static catalog source is incomplete');
   const prices = new Map([...pricesSql.matchAll(/\('([^']+)',\s*(null|[0-9]+)::numeric/g)].map(([, slug, price]) => [slug, price === 'null' ? null : Number(price)]));
-  await withTransaction(database, async client => {
+  await withTransaction(target, async client => {
     for (const category of categories) {
       const found = await client.query<{ id: string }>('select id from service_categories where slug=?', [category.slug]);
       if (found.rows[0]) await client.query('update service_categories set name=?,description=? where id=?', [category.name, category.description, found.rows[0].id]);

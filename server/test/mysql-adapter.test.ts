@@ -6,8 +6,8 @@ import { createMySqlDatabase, withTransaction } from '../src/db/pool.js';
 function mysqlMock(result: unknown = [{ id: 'row-1' }]) {
   const calls: string[] = []; let releases = 0; let ends = 0; let leases = 0;
   const connection = {
-    query: async (statement: string) => { calls.push(statement); return [[], []]; },
-    execute: async (statement: string) => { calls.push(statement); return [result, []]; },
+    query: async (statement: string) => { calls.push(`query:${statement}`); return [[], []]; },
+    execute: async (statement: string) => { calls.push(`execute:${statement}`); return [result, []]; },
     release: () => { releases += 1; }
   } as unknown as PoolConnection;
   const pool = {
@@ -29,13 +29,14 @@ test('MySQL transaction commits and releases its single leased connection', asyn
   const mock = mysqlMock();
   await withTransaction(mock.database, async client => { await client.query('select 1'); });
   assert.equal(mock.counts().leases, 1); assert.equal(mock.counts().releases, 1);
-  assert.ok(mock.calls.includes('START TRANSACTION')); assert.ok(mock.calls.includes('COMMIT')); assert.ok(!mock.calls.includes('ROLLBACK'));
+  assert.ok(mock.calls.includes('query:START TRANSACTION')); assert.ok(mock.calls.includes('query:COMMIT')); assert.ok(!mock.calls.includes('query:ROLLBACK'));
+  assert.ok(!mock.calls.includes('execute:START TRANSACTION'));
 });
 
 test('MySQL transaction rolls back and releases when its callback fails', async () => {
   const mock = mysqlMock();
   await assert.rejects(() => withTransaction(mock.database, async () => { throw new Error('callback failure'); }), /callback failure/);
-  assert.equal(mock.counts().leases, 1); assert.equal(mock.counts().releases, 1); assert.ok(mock.calls.includes('ROLLBACK'));
+  assert.equal(mock.counts().leases, 1); assert.equal(mock.counts().releases, 1); assert.ok(mock.calls.includes('query:ROLLBACK'));
 });
 
 test('MySQL pool shutdown is idempotent', async () => {

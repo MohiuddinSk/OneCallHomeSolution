@@ -22,6 +22,7 @@ export interface DatabaseClient {
 }
 
 export interface TransactionClient extends DatabaseClient {
+  command(text: string): Promise<void>;
   release(): void;
 }
 
@@ -49,7 +50,7 @@ function postgresDatabase(): Database {
   });
   return {
     ...wrap(pool),
-    async connect() { const client = await pool.connect(); return { ...wrap(client), release: () => client.release() }; },
+    async connect() { const client = await pool.connect(); return { ...wrap(client), command: async (text) => { await client.query(text); }, release: () => client.release() }; },
     end: () => closing ??= pool.end()
   };
 }
@@ -63,6 +64,7 @@ export function createMySqlDatabase(pool: MySqlPool): Database {
       if (Array.isArray(result)) return { rows: result as Row[], rowCount: result.length };
       return { rows: [], rowCount: (result as ResultSetHeader).affectedRows };
     },
+    async command(text: string) { await connection.query(text); },
     release: () => connection.release()
   });
   const acquire = async () => {
@@ -91,15 +93,20 @@ function mysqlDatabase(): Database {
 
 export const database: Database = env.DB_DIALECT === 'mysql' ? mysqlDatabase() : postgresDatabase();
 
+async function transactionCommand(client: TransactionClient, text: string) {
+  if (typeof client.command === 'function') await client.command(text);
+  else await client.query(text);
+}
+
 export async function withTransaction<T>(db: Database, operation: (client: TransactionClient) => Promise<T>): Promise<T> {
   const client = await db.connect();
   try {
-    await client.query(db.dialect === 'mysql' ? 'START TRANSACTION' : 'BEGIN');
+    await transactionCommand(client, db.dialect === 'mysql' ? 'START TRANSACTION' : 'BEGIN');
     const result = await operation(client);
-    await client.query('COMMIT');
+    await transactionCommand(client, 'COMMIT');
     return result;
   } catch (error) {
-    try { await client.query('ROLLBACK'); } catch { /* Preserve the original failure. */ }
+    try { await transactionCommand(client, 'ROLLBACK'); } catch { /* Preserve the original failure. */ }
     throw error;
   } finally {
     client.release();
