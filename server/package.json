@@ -10,6 +10,10 @@
     "lint": "eslint src --max-warnings=0",
     "test": "node --env-file=test/.env.test --import tsx --test --test-concurrency=1 test/**/*.test.ts",
     "bootstrap-admin": "tsx src/scripts/bootstrap-admin.ts",
+    "mysql:info": "tsx src/scripts/mysql-info.ts",
+    "mysql:init": "tsx src/scripts/mysql-init.ts",
+    "mysql:seed": "tsx src/scripts/mysql-seed.ts",
+    "mysql:smoke": "tsx src/scripts/mysql-smoke.ts",
     "start": "node dist/index.js"
   },
   "dependencies": {
@@ -21,6 +25,7 @@
     "express-rate-limit": "^8.1.0",
     "helmet": "^8.1.0",
     "multer": "^2.2.0",
+    "mysql2": "^3.23.4",
     "nodemailer": "^9.0.5",
     "pg": "^8.16.3",
     "zod": "^4.1.11"

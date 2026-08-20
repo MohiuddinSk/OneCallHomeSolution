@@ -3,7 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { fileURLToPath } from 'node:url';
 import { env } from './config/env.js';
-import { database, type Database } from './db/pool.js';
+import { database, sql, type Database } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { bookingsRouter } from './routes/bookings.js';
 import { servicesRouter } from './routes/services.js';
@@ -22,7 +22,7 @@ export function createApp(db: Database = database) {
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.get('/health', async (_request, response) => {
-    try { await db.query('select 1'); response.status(200).json({ status: 'ok', database: 'up' }); }
+    try { await db.query(sql('select 1', 'select 1')); response.status(200).json({ status: 'ok', database: 'up' }); }
     catch { response.status(503).json({ status: 'degraded', database: 'down' }); }
   });
   app.use('/api/services', servicesRouter(db));

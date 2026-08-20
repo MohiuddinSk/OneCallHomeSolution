@@ -1,5 +1,7 @@
 import nodemailer from 'nodemailer';
 import type { Database } from '../db/pool.js';
+import { sql } from '../db/pool.js';
+import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { ApiError } from '../errors.js';
 import type { contactSchema } from '../validators/contact.js';
@@ -29,12 +31,12 @@ async function sendContactEmail(input: ContactInput, emailTransport = transport,
 }
 
 export async function submitContact(db: Database, input: ContactInput) {
-  const created = await db.query<{ id: string }>('insert into public.contact_messages (name, phone, email, message) values ($1, $2, $3, $4) returning id', [input.name, input.phone, input.email ?? null, input.message]);
-  const id = created.rows[0]?.id;
+  const id = randomUUID();
+  await db.query(sql('insert into public.contact_messages (id, name, phone, email, message) values ($1, $2, $3, $4, $5)', 'insert into contact_messages (id, name, phone, email, message) values (?, ?, ?, ?, ?)'), [id, input.name, input.phone, input.email ?? null, input.message]);
   if (!id) throw new ApiError(500, 'INTERNAL_ERROR', 'Could not save your message');
   try {
     await sendContactEmail(input);
-    await db.query('update public.contact_messages set email_sent=true where id=$1', [id]);
+    await db.query(sql('update public.contact_messages set email_sent=true where id=$1', 'update contact_messages set email_sent=true where id=?'), [id]);
   } catch (error) {
     throw error instanceof ApiError ? error : new ApiError(502, 'EMAIL_DELIVERY_FAILED', 'We could not send your message. Please try again or call us.');
   }

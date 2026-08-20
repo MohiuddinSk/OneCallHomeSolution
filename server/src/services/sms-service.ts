@@ -1,5 +1,6 @@
 import type { Database } from '../db/pool.js';
-import { withTransaction } from '../db/pool.js';
+import { sql, withTransaction } from '../db/pool.js';
+import { randomUUID } from 'node:crypto';
 import { env } from '../config/env.js';
 import { ApiError } from '../errors.js';
 import { createFast2SmsClient } from './fast2sms-service.js';
@@ -13,9 +14,9 @@ const safeError = (error: unknown) => error instanceof ApiError ? error.message.
 const price = (value: string | null) => value === null ? 'to be confirmed' : `Rs ${value}`;
 
 async function bookingForSms(db: Database, orderId: string): Promise<BookingSms & { slots: Array<{ date: string; start_time: string; end_time: string }> }> {
-  const booking = await db.query<BookingSms>(`select b.id,b.order_id,b.customer_phone,b.accepted_price::text,b.counter_price::text,b.confirmed_date::text,b.confirmed_time::text,b.requested_date::text,b.requested_time::text,b.admin_notes,s.name service_name from public.bookings b join public.services s on s.id=b.service_id where b.order_id=$1`, [orderId]);
+  const booking = await db.query<BookingSms>(sql(`select b.id,b.order_id,b.customer_phone,b.accepted_price::text,b.counter_price::text,b.confirmed_date::text,b.confirmed_time::text,b.requested_date::text,b.requested_time::text,b.admin_notes,s.name service_name from public.bookings b join public.services s on s.id=b.service_id where b.order_id=$1`, `select b.id,b.order_id,b.customer_phone,CAST(b.accepted_price AS CHAR) accepted_price,CAST(b.counter_price AS CHAR) counter_price,CAST(b.confirmed_date AS CHAR) confirmed_date,CAST(b.confirmed_time AS CHAR) confirmed_time,CAST(b.requested_date AS CHAR) requested_date,CAST(b.requested_time AS CHAR) requested_time,b.admin_notes,s.name service_name from bookings b join services s on s.id=b.service_id where b.order_id=?`), [orderId]);
   if (!booking.rows[0]) throw new ApiError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
-  const slots = await db.query<{ date: string; start_time: string; end_time: string }>('select date::text,start_time::text,end_time::text from public.booking_alternative_slots where booking_id=$1 and status=$2 order by date,start_time', [booking.rows[0].id, 'PROPOSED']);
+  const slots = await db.query<{ date: string; start_time: string; end_time: string }>(sql('select date::text,start_time::text,end_time::text from public.booking_alternative_slots where booking_id=$1 and status=$2 order by date,start_time', 'select CAST(date AS CHAR) date,CAST(start_time AS CHAR) start_time,CAST(end_time AS CHAR) end_time from booking_alternative_slots where booking_id=? and status=? order by date,start_time'), [booking.rows[0].id, 'PROPOSED']);
   return { ...booking.rows[0], slots: slots.rows };
 }
 
@@ -34,13 +35,14 @@ function message(type: SmsType, booking: Awaited<ReturnType<typeof bookingForSms
 
 async function reserveAttempt(db: Database, bookingId: string, phone: string, type: SmsType) {
   return withTransaction(db, async transaction => {
-    await transaction.query('select id from public.bookings where id=$1 for update', [bookingId]);
-    const sent = await transaction.query('select id from public.sms_logs where booking_id=$1 and message_type=$2 and success=true limit 1', [bookingId, type]);
+    await transaction.query(sql('select id from public.bookings where id=$1 for update', 'select id from bookings where id=? for update'), [bookingId]);
+    const sent = await transaction.query(sql('select id from public.sms_logs where booking_id=$1 and message_type=$2 and success=true limit 1', 'select id from sms_logs where booking_id=? and message_type=? and success=true limit 1'), [bookingId, type]);
     if (sent.rows[0]) return null;
-    const previous = await transaction.query<{ attempt: number }>('select coalesce(max(attempt_number),0)::int attempt from public.sms_logs where booking_id=$1 and message_type=$2', [bookingId, type]);
+    const previous = await transaction.query<{ attempt: number }>(sql('select coalesce(max(attempt_number),0)::int attempt from public.sms_logs where booking_id=$1 and message_type=$2', 'select coalesce(max(attempt_number),0) attempt from sms_logs where booking_id=? and message_type=?'), [bookingId, type]);
     const attempt = (previous.rows[0]?.attempt ?? 0) + 1;
-    const created = await transaction.query<{ id: string }>('insert into public.sms_logs (booking_id,phone,message_type,provider_status,success,attempt_number) values ($1,$2,$3,$4,false,$5) returning id', [bookingId, phone, type, 'PENDING', attempt]);
-    return created.rows[0]!.id;
+    const id = randomUUID();
+    await transaction.query(sql('insert into public.sms_logs (id, booking_id,phone,message_type,provider_status,success,attempt_number) values ($1,$2,$3,$4,$5,false,$6)', 'insert into sms_logs (id, booking_id,phone,message_type,provider_status,success,attempt_number) values (?,?,?,?,?,false,?)'), [id, bookingId, phone, type, 'PENDING', attempt]);
+    return id;
   });
 }
 
@@ -50,10 +52,10 @@ export async function sendBookingSms(db: Database, orderId: string, type: SmsTyp
   if (!logId) return { type, sent: false, alreadySent: true };
   try {
     const result = await smsClient.send(booking.customer_phone, message(type, booking));
-    await db.query('update public.sms_logs set provider_status=$1,provider_message_id=$2,success=true,error_message=null where id=$3', [result.providerStatus, result.providerMessageId, logId]);
+    await db.query(sql('update public.sms_logs set provider_status=$1,provider_message_id=$2,success=true,error_message=null where id=$3', 'update sms_logs set provider_status=?,provider_message_id=?,success=true,error_message=null where id=?'), [result.providerStatus, result.providerMessageId, logId]);
     return { type, sent: true, alreadySent: false };
   } catch (error) {
-    await db.query('update public.sms_logs set provider_status=$1,error_message=$2,success=false where id=$3', ['FAILED', safeError(error), logId]);
+    await db.query(sql('update public.sms_logs set provider_status=$1,error_message=$2,success=false where id=$3', 'update sms_logs set provider_status=?,error_message=?,success=false where id=?'), ['FAILED', safeError(error), logId]);
     throw error instanceof ApiError ? error : new ApiError(502, 'SMS_DELIVERY_FAILED', 'SMS delivery failed');
   }
 }
