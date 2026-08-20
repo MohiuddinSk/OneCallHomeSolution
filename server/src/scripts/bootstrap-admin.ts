@@ -5,7 +5,7 @@ import { database, sql } from '../db/pool.js';
 const email = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
 
-async function main() {
+export async function runBootstrapAdmin() {
   if (!email || !/^\S+@\S+\.\S+$/.test(email) || !password || password.length < 12 || password.length > 256) {
     throw new Error('ADMIN_BOOTSTRAP_EMAIL and a 12-256 character ADMIN_BOOTSTRAP_PASSWORD are required');
   }
@@ -22,4 +22,4 @@ async function main() {
   console.info('Initial admin created. Remove bootstrap credentials from the environment.');
 }
 
-void main().finally(async () => { await database.end(); });
+if (process.argv[1]?.endsWith('bootstrap-admin.ts')) void runBootstrapAdmin().finally(async () => { await database.end(); });

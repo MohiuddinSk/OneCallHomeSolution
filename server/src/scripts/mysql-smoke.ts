@@ -1,6 +1,6 @@
 import { database } from '../db/pool.js';
 
-async function main() {
+export async function runMySqlSmoke() {
   if (database.dialect !== 'mysql') throw new Error('Set DB_DIALECT=mysql before running mysql:smoke');
   const [version, connection, categories, services] = await Promise.all([
     database.query<{ version: string }>('SELECT VERSION() AS version'), database.query('SELECT 1'),
@@ -13,4 +13,4 @@ async function main() {
   console.info(`services: ${services.rows[0]?.count ?? 0}`);
 }
 
-void main().finally(async () => database.end());
+if (process.argv[1]?.endsWith('mysql-smoke.ts')) void runMySqlSmoke().finally(async () => database.end());

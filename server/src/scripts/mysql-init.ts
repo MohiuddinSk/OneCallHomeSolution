@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { database } from '../db/pool.js';
 
-async function main() {
+export async function runMySqlInit() {
   if (database.dialect !== 'mysql') throw new Error('Set DB_DIALECT=mysql before running mysql:init');
   const existing = await database.query<{ count: number }>("SELECT COUNT(*) AS count FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('admins','service_categories','services','bookings')");
   if (Number(existing.rows[0]?.count ?? 0) > 0) throw new Error('Refusing to initialize: One Call Home tables already exist');
@@ -13,4 +13,4 @@ async function main() {
   console.info('Applied MySQL migration: 20260822000100_initial_schema.sql');
 }
 
-void main().finally(async () => database.end());
+if (process.argv[1]?.endsWith('mysql-init.ts')) void runMySqlInit().finally(async () => database.end());

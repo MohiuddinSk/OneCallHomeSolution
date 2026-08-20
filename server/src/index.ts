@@ -1,6 +1,10 @@
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { database } from './db/pool.js';
+import { runMySqlInit } from './scripts/mysql-init.js';
+import { runMySqlSeed } from './scripts/mysql-seed.js';
+import { runBootstrapAdmin } from './scripts/bootstrap-admin.js';
+import { runMySqlSmoke } from './scripts/mysql-smoke.js';
 
 function safeError(error: unknown) {
   const value = error as { code?: unknown; message?: unknown };
@@ -8,15 +12,19 @@ function safeError(error: unknown) {
   return { code, message: 'MySQL verification failed' };
 }
 
-async function verifyMySqlOnStartup() {
-  if (env.DB_DIALECT !== 'mysql' || env.MYSQL_BOOTSTRAP_MODE !== 'info') return;
+async function runMySqlBootstrapMode() {
+  if (env.DB_DIALECT !== 'mysql' || !env.MYSQL_BOOTSTRAP_MODE) return;
   try {
+    if (env.MYSQL_BOOTSTRAP_MODE === 'init') { await runMySqlInit(); return; }
+    if (env.MYSQL_BOOTSTRAP_MODE === 'seed') { await runMySqlSeed(); return; }
+    if (env.MYSQL_BOOTSTRAP_MODE === 'bootstrap-admin') { await runBootstrapAdmin(); return; }
+    if (env.MYSQL_BOOTSTRAP_MODE === 'smoke') { await runMySqlSmoke(); return; }
     const version = await database.query<{ version: string }>('SELECT VERSION() AS version');
     await database.query('SELECT 1');
     console.info(`MySQL version: ${version.rows[0]?.version ?? 'unknown'}`);
     console.info('MySQL connection: OK');
   } catch (error) {
-    console.error('MySQL connection: FAILED');
+    console.error(`MySQL bootstrap ${env.MYSQL_BOOTSTRAP_MODE}: FAILED`);
     console.error(safeError(error));
   }
 }
@@ -24,7 +32,7 @@ async function verifyMySqlOnStartup() {
 async function start() {
   console.info(`Database dialect: ${env.DB_DIALECT}`);
   console.info(env.MYSQL_BOOTSTRAP_MODE ? `MySQL bootstrap mode: ${env.MYSQL_BOOTSTRAP_MODE}` : 'MySQL bootstrap mode: not set');
-  await verifyMySqlOnStartup();
+  await runMySqlBootstrapMode();
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.info(`Server listening on port ${env.PORT}`);
   });

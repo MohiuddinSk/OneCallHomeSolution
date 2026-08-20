@@ -6,7 +6,7 @@ import { database, withTransaction } from '../db/pool.js';
 type Category = { name: string; slug: string; description: string };
 type Service = { categorySlug: string; name: string; slug: string; description: string };
 
-async function main() {
+export async function runMySqlSeed() {
   if (database.dialect !== 'mysql') throw new Error('Set DB_DIALECT=mysql before running mysql:seed');
   const seedPath = fileURLToPath(new URL('../../../supabase/migrations/20260813000200_seed_service_catalog.sql', import.meta.url));
   const pricePath = fileURLToPath(new URL('../../../supabase/migrations/20260820000100_update_service_starting_prices.sql', import.meta.url));
@@ -34,4 +34,4 @@ async function main() {
   console.info(`Seeded static catalog: ${categories.length} categories, ${services.length} services`);
 }
 
-void main().finally(async () => database.end());
+if (process.argv[1]?.endsWith('mysql-seed.ts')) void runMySqlSeed().finally(async () => database.end());

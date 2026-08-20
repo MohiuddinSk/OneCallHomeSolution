@@ -17,7 +17,7 @@ const environmentSchema = z.object({
   DB_NAME: z.string().min(1).optional(),
   DB_USER: z.string().min(1).optional(),
   DB_PASSWORD: z.string().min(1).optional(),
-  MYSQL_BOOTSTRAP_MODE: z.enum(['info']).optional(),
+  MYSQL_BOOTSTRAP_MODE: z.enum(['info', 'init', 'seed', 'bootstrap-admin', 'smoke']).optional(),
   SESSION_SECRET: z.string().min(32),
   SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(24 * 14).default(12),
