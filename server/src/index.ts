@@ -4,11 +4,8 @@ import { database } from './db/pool.js';
 
 function safeError(error: unknown) {
   const value = error as { code?: unknown; message?: unknown };
-  const code = typeof value?.code === 'string' ? value.code : 'UNKNOWN';
-  const message = typeof value?.message === 'string' ? value.message
-    .replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+@/gi, '$1[REDACTED]@')
-    .replace(/\b(password|secret|token|api[_-]?key)\s*[=:]\s*\S+/gi, '$1=[REDACTED]') : 'MySQL verification failed';
-  return { code, message };
+  const code = typeof value?.code === 'string' && /^[A-Z0-9_]+$/.test(value.code) ? value.code : 'UNKNOWN';
+  return { code, message: 'MySQL verification failed' };
 }
 
 async function verifyMySqlOnStartup() {
@@ -16,22 +13,26 @@ async function verifyMySqlOnStartup() {
   try {
     const version = await database.query<{ version: string }>('SELECT VERSION() AS version');
     await database.query('SELECT 1');
-    console.info('MySQL verification', { version: version.rows[0]?.version ?? 'unknown', connection: 'OK' });
+    console.info(`MySQL version: ${version.rows[0]?.version ?? 'unknown'}`);
+    console.info('MySQL connection: OK');
   } catch (error) {
-    console.error('MySQL verification', { connection: 'FAILED', ...safeError(error) });
+    console.error('MySQL connection: FAILED');
+    console.error(safeError(error));
   }
 }
 
 async function start() {
+  console.info(`Database dialect: ${env.DB_DIALECT}`);
+  console.info(env.MYSQL_BOOTSTRAP_MODE ? `MySQL bootstrap mode: ${env.MYSQL_BOOTSTRAP_MODE}` : 'MySQL bootstrap mode: not set');
   await verifyMySqlOnStartup();
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.info(`Server listening on port ${env.PORT}`);
   });
 
-  async function shutdown() {
-    server.close();
-    await database.end();
-  }
+  let shutdownPromise: Promise<void> | null = null;
+  const shutdown = () => shutdownPromise ??= new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  }).then(() => database.end());
 
   process.once('SIGINT', () => { void shutdown(); });
   process.once('SIGTERM', () => { void shutdown(); });
