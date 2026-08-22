@@ -16,6 +16,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || !body.success || body.data === undefined) throw new Error(body.error?.message ?? 'Something went wrong. Please try again.');
   return body.data;
 }
+const normaliseAdminService = (service: Omit<AdminService, 'active'> & { active: boolean | number }) => ({ ...service, active: Boolean(service.active) });
 
 export const api = {
   listServices: () => request<Service[]>('/api/services'),
@@ -47,9 +48,9 @@ export const api = {
   deleteBooking: (orderId: string) => request<{ orderId: string; deleted: boolean }>(`/api/admin/bookings/${encodeURIComponent(orderId)}`, { method: 'DELETE' }),
   sendBookingReminder: (orderId: string) => request<{ type: string; sent: boolean; alreadySent: boolean; error?: string }>(`/api/admin/bookings/${encodeURIComponent(orderId)}/reminder`, { method: 'POST' }),
   retryBookingSms: (orderId: string, type: 'CONFIRMATION' | 'COUNTER_OFFER' | 'REJECTION' | 'ALTERNATIVE_SLOT' | 'REMINDER') => request<unknown>(`/api/admin/bookings/${encodeURIComponent(orderId)}/sms/${type}/retry`, { method: 'POST' }),
-  adminServices: () => request<AdminService[]>('/api/admin/services'),
-  updateAdminService: (id: string, input: Record<string, unknown>) => request<AdminService>(`/api/admin/services/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
-  updateServicesBulk: (services: Array<{ id: string; startingPrice: number | null; active: boolean }>) => request<AdminService[]>('/api/admin/services/bulk', { method: 'PATCH', body: JSON.stringify({ services }) }),
+  adminServices: async () => (await request<Array<Omit<AdminService, 'active'> & { active: boolean | number }>>('/api/admin/services')).map(normaliseAdminService),
+  updateAdminService: async (id: string, input: Record<string, unknown>) => normaliseAdminService(await request<Omit<AdminService, 'active'> & { active: boolean | number }>(`/api/admin/services/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })),
+  updateServicesBulk: async (services: Array<{ id: string; startingPrice: number | null; active: boolean | number }>) => (await request<Array<Omit<AdminService, 'active'> & { active: boolean | number }>>('/api/admin/services/bulk', { method: 'PATCH', body: JSON.stringify({ services: services.map((service) => ({ ...service, active: Boolean(service.active) })) }) })).map(normaliseAdminService),
   workers: () => request<Worker[]>('/api/admin/workers'),
   updateWorker: (id: string, status: string) => request<Worker>(`/api/admin/workers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) })
 };
