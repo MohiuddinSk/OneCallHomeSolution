@@ -15,6 +15,7 @@ export const rejectSchema = z.object({ reason: z.string().trim().max(2000).optio
 export const counterSchema = z.object({ counterPrice: money, message: z.string().trim().max(1000).optional() });
 export const slotSchema = z.object({ date, startTime: time, endTime: time }).refine((v) => v.endTime > v.startTime, { message: 'End time must be after start time' });
 export const serviceUpdateSchema = z.object({ startingPrice: money.nullable().optional(), active: z.boolean().optional() }).refine((v) => v.startingPrice !== undefined || v.active !== undefined);
+export const serviceBulkUpdateSchema = z.object({ services: z.array(z.object({ id: z.string().uuid(), startingPrice: money.nullable(), active: z.boolean() })).min(1).max(100) }).superRefine((value, context) => { const ids = new Set<string>(); value.services.forEach((service, index) => { if (ids.has(service.id)) context.addIssue({ code: 'custom', path: ['services', index, 'id'], message: 'Duplicate service ID' }); ids.add(service.id); }); });
 export const workerStatusSchema = z.object({ status: z.enum(['PENDING','APPROVED','REJECTED']) });
 export const smsTypeSchema = z.enum(['CONFIRMATION', 'COUNTER_OFFER', 'REJECTION', 'ALTERNATIVE_SLOT', 'REMINDER']);
 export const emailTypeSchema = z.enum(['NEW_BOOKING', 'BOOKING_CONFIRMED', 'COUNTER_OFFER', 'BOOKING_REJECTED', 'ALTERNATIVE_SLOTS']);

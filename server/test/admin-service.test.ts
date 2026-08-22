@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { PoolClient } from 'pg';
 import type { Database } from '../src/db/pool.js';
 import { ApiError } from '../src/errors.js';
-import { addAdminSlot, completeBooking, confirmBooking, counterBooking, deleteCompletedBooking, listAdminBookings, rejectBooking, sendBookingReminder, updateAdminService } from '../src/services/admin-service.js';
+import { addAdminSlot, completeBooking, confirmBooking, counterBooking, deleteCompletedBooking, listAdminBookings, rejectBooking, sendBookingReminder, updateAdminService, updateAdminServicesBulk } from '../src/services/admin-service.js';
 
 type Reply = { rows: Record<string, unknown>[]; rowCount?: number };
 function transactionDb(replies: Reply[]) {
@@ -57,6 +57,18 @@ test('service updates can clear a starting price without changing activation sta
   const db = { query: async (_sql: string, values: unknown[] = []) => { received = values; return { rows: [{ id: 'service-1', starting_price: null, active: true }], rowCount: 1 }; }, connect: async () => { throw new Error('unused'); }, end: async () => {} } as unknown as Database;
   await updateAdminService(db, 'service-1', { startingPrice: null });
   assert.deepEqual(received, [true, null, false, false, 'service-1']);
+});
+
+test('bulk service updates commit every service in one transaction', async () => {
+  const { db, calls } = transactionDb([{ rows: [], rowCount: 1 }, { rows: [], rowCount: 1 }, { rows: [{ id: 's1' }, { id: 's2' }] }]);
+  assert.equal((await updateAdminServicesBulk(db, [{ id: '11111111-1111-4111-8111-111111111111', startingPrice: 349, active: true }, { id: '22222222-2222-4222-8222-222222222222', startingPrice: null, active: false }])).length, 2);
+  assert.equal(calls.filter((sql) => sql === 'BEGIN').length, 1); assert.equal(calls.filter((sql) => sql === 'COMMIT').length, 1);
+});
+
+test('bulk service updates roll back when a requested service is missing', async () => {
+  const { db, calls } = transactionDb([{ rows: [], rowCount: 1 }, { rows: [], rowCount: 0 }]);
+  await assert.rejects(() => updateAdminServicesBulk(db, [{ id: '11111111-1111-4111-8111-111111111111', startingPrice: 349, active: true }, { id: '22222222-2222-4222-8222-222222222222', startingPrice: 599, active: true }]), (error: unknown) => error instanceof ApiError && error.code === 'SERVICE_NOT_FOUND');
+  assert.equal(calls.filter((sql) => sql === 'ROLLBACK').length, 1);
 });
 
 test('marks only confirmed bookings as completed', async () => {

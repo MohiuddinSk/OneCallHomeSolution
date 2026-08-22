@@ -49,6 +49,7 @@ export const api = {
   retryBookingSms: (orderId: string, type: 'CONFIRMATION' | 'COUNTER_OFFER' | 'REJECTION' | 'ALTERNATIVE_SLOT' | 'REMINDER') => request<unknown>(`/api/admin/bookings/${encodeURIComponent(orderId)}/sms/${type}/retry`, { method: 'POST' }),
   adminServices: () => request<AdminService[]>('/api/admin/services'),
   updateAdminService: (id: string, input: Record<string, unknown>) => request<AdminService>(`/api/admin/services/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  updateServicesBulk: (services: Array<{ id: string; startingPrice: number | null; active: boolean }>) => request<AdminService[]>('/api/admin/services/bulk', { method: 'PATCH', body: JSON.stringify({ services }) }),
   workers: () => request<Worker[]>('/api/admin/workers'),
   updateWorker: (id: string, status: string) => request<Worker>(`/api/admin/workers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) })
 };
