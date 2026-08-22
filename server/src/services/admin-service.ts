@@ -17,8 +17,8 @@ async function locked(client: TransactionClient, orderId: string) {
 export async function listAdminBookings(db: Database, query: { status?: string; search?: string }) {
   const values: unknown[] = []; const pgWhere: string[] = []; const mysqlWhere: string[] = [];
   if (query.status) { values.push(query.status); pgWhere.push(`b.booking_status=$${values.length}`); mysqlWhere.push('b.booking_status=?'); }
-  if (query.search) { values.push(`%${query.search}%`); pgWhere.push(`(b.order_id ilike $${values.length} or b.customer_phone ilike $${values.length} or b.customer_name ilike $${values.length})`); mysqlWhere.push('(LOWER(b.order_id) LIKE LOWER(?) OR LOWER(b.customer_phone) LIKE LOWER(?) OR LOWER(b.customer_name) LIKE LOWER(?))'); }
-  const mysqlValues = query.search ? [...values.slice(0, query.status ? 1 : 0), values.at(-1), values.at(-1), values.at(-1)] : values;
+  if (query.search) { values.push(`%${query.search}%`); pgWhere.push(`(b.order_id ilike $${values.length} or b.customer_phone ilike $${values.length} or b.customer_name ilike $${values.length} or s.name ilike $${values.length})`); mysqlWhere.push('(LOWER(b.order_id) LIKE LOWER(?) OR LOWER(b.customer_phone) LIKE LOWER(?) OR LOWER(b.customer_name) LIKE LOWER(?) OR LOWER(s.name) LIKE LOWER(?))'); }
+  const mysqlValues = query.search ? [...values.slice(0, query.status ? 1 : 0), values.at(-1), values.at(-1), values.at(-1), values.at(-1)] : values;
   return (await db.query(sql(`${bookingSelectPg}${pgWhere.length ? ` where ${pgWhere.join(' and ')}` : ''} order by b.created_at desc`, `${bookingSelectMy}${mysqlWhere.length ? ` where ${mysqlWhere.join(' and ')}` : ''} order by b.created_at desc`), db.dialect === 'mysql' ? mysqlValues : values)).rows;
 }
 
