@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validateStructuredAddress } from '@onecall/shared';
 
 const phone = z.string().trim().min(7).max(20).regex(/^[+0-9() -]+$/, 'Invalid phone number');
 const money = z.coerce.number().finite().min(0).max(99_999_999);
@@ -22,7 +23,7 @@ export const createBookingSchema = z.object({
   customerName: z.string().trim().min(2).max(120),
   customerPhone: phone,
   customerEmail: z.string().trim().email().max(254).optional(),
-  address: z.string().trim().min(5).max(1000),
+  houseUnit: z.string(), buildingStreet: z.string(), areaLocality: z.string(), landmark: z.string().optional(), city: z.string(),
   serviceId: z.string().uuid(),
   requestedDate: appointmentDate,
   requestedTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/).refine((value) => (bookingSlotTimes as readonly string[]).includes(value.slice(0, 5)), { message: 'Invalid time slot' }),
@@ -31,6 +32,8 @@ export const createBookingSchema = z.object({
   customerNotes: z.string().trim().max(2000).optional(),
   paymentMethod: z.enum(['cash', 'upi']).default('cash')
 }).superRefine((value, context) => {
+  const address = validateStructuredAddress(value);
+  for (const [field, message] of Object.entries(address.errors)) context.addIssue({ code: 'custom', path: [field], message });
   if (value.negotiationMessage && value.customerOffer === undefined) {
     context.addIssue({ code: 'custom', path: ['customerOffer'], message: 'An offer is required with a negotiation message' });
   }

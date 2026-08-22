@@ -8,12 +8,12 @@ import { getService, listServices } from '../src/services/service-service.js';
 
 type Reply = { rows: Record<string, unknown>[]; rowCount?: number };
 function transactionDb(replies: Reply[]) {
-  const calls: string[] = [];
-  const client = { query: async (sql: string) => { calls.push(sql); if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [], rowCount: 0 }; const reply = replies.shift() ?? { rows: [] }; return { rows: reply.rows, rowCount: reply.rowCount ?? reply.rows.length }; }, release() {} } as unknown as PoolClient;
-  return { db: { connect: async () => client, query: async () => ({ rows: [], rowCount: 0 }), end: async () => {} } as Database, calls };
+  const calls: string[] = []; const parameters: unknown[][] = [];
+  const client = { query: async (sql: string, params?: unknown[]) => { calls.push(sql); parameters.push(params ?? []); if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [], rowCount: 0 }; const reply = replies.shift() ?? { rows: [] }; return { rows: reply.rows, rowCount: reply.rowCount ?? reply.rows.length }; }, release() {} } as unknown as PoolClient;
+  return { db: { connect: async () => client, query: async () => ({ rows: [], rowCount: 0 }), end: async () => {} } as Database, calls, parameters };
 }
 
-const input = { customerName: 'Asha Patil', customerPhone: '+919999999999', customerEmail: 'asha@example.com', address: 'Nashik Road, Nashik', serviceId: '11111111-1111-4111-8111-111111111111', requestedDate: '2026-08-20', requestedTime: '10:00', customerOffer: 800, negotiationMessage: 'Please consider this budget.' };
+const input = { customerName: 'Asha Patil', customerPhone: '+919999999999', customerEmail: 'asha@example.com', houseUnit: 'Flat 302', buildingStreet: 'Al Noor Apartment, MG Road', areaLocality: 'Mumbra', landmark: 'Near City Hospital', city: 'Thane', serviceId: '11111111-1111-4111-8111-111111111111', requestedDate: '2026-08-20', requestedTime: '10:00', customerOffer: 800, negotiationMessage: 'Please consider this budget.' };
 
 test('lists only presented active service data', async () => {
   const db = { query: async () => ({ rows: [{ id: 's1', name: 'House Cleaning', slug: 'house-cleaning', description: 'Clean', starting_price: '999.00', category_id: 'c1', category_name: 'Home Cleaning', category_slug: 'home-cleaning' }], rowCount: 1 }) } as Database;
@@ -26,7 +26,7 @@ test('returns a safe not-found error for a missing service', async () => {
 });
 
 test('creates booking and initial negotiation atomically without a client order ID', async () => {
-  const { db, calls } = transactionDb([
+  const { db, calls, parameters } = transactionDb([
     { rows: [{ starting_price: '999.00', active: true }] },
     { rows: [{ id: 'b1', order_id: 'OC-20260813-0001', booking_status: 'NEGOTIATING', negotiation_status: 'CUSTOMER_OFFERED', original_price: '999.00', customer_offer: '800.00', requested_date: '2026-08-20', requested_time: '10:00:00' }] },
     { rows: [] }
@@ -35,6 +35,7 @@ test('creates booking and initial negotiation atomically without a client order 
   assert.equal(result.orderId, 'OC-20260813-0001');
   assert.ok(calls.some((sql) => sql.includes('insert into public.booking_negotiations')));
   assert.ok(!calls.some((sql) => sql.includes('(order_id')));
+  assert.ok(parameters.some((params) => params.includes('Flat 302, Al Noor Apartment, MG Road, Mumbra, Near City Hospital, Thane')));
   assert.equal(calls[0], 'BEGIN');
   assert.equal(calls.at(-1), 'COMMIT');
 });

@@ -408,6 +408,7 @@ footer{padding:28px 20px}
 .booking-close{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:#f2f6f9;color:#456278;font-size:16px;cursor:pointer;transition:background .15s}
 .booking-close:hover{background:#e7eff5}
 .booking-body{display:flex;flex-direction:column;gap:16px;padding:20px}
+.address-fields{display:flex;flex-direction:column;gap:0}.field-error{display:block;color:#c33b38;font-size:11px;font-weight:700;letter-spacing:0;text-transform:none;line-height:1.35}
 .booking-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .selected-service{background:#eef6fb;border-radius:16px;padding:16px}
 .selected-service-label{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.18em;color:#4e748f;margin:0}

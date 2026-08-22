@@ -5,6 +5,7 @@ import { ApiError } from '../errors.js';
 import type { createBookingSchema, negotiationSchema } from '../validators/booking.js';
 import type { z } from 'zod';
 import { uploadPaymentScreenshot } from './storage-service.js';
+import { formatStructuredAddress } from '@onecall/shared';
 
 type CreateBooking = z.infer<typeof createBookingSchema>;
 type Negotiation = z.infer<typeof negotiationSchema>;
@@ -40,7 +41,8 @@ export async function createBooking(db: Database, input: CreateBooking) {
     const paymentMethod = input.paymentMethod ?? 'cash';
     const paymentVerificationStatus = paymentMethod === 'upi' ? 'pending_verification' : 'not_required';
     const id = randomUUID(); const mysqlOrderId = client.dialect === 'mysql' ? await nextMySqlOrderId(client) : undefined;
-    const values = [id, mysqlOrderId, input.customerName, input.customerPhone, input.customerEmail ?? null, input.address, input.serviceId, service.rows[0].starting_price, input.customerOffer ?? null, input.requestedDate, input.requestedTime, input.customerNotes ?? null, hasOffer ? 'NEGOTIATING' : 'PENDING', hasOffer ? 'CUSTOMER_OFFERED' : 'NOT_REQUESTED', paymentMethod, paymentVerificationStatus];
+    const address = formatStructuredAddress(input);
+    const values = [id, mysqlOrderId, input.customerName, input.customerPhone, input.customerEmail ?? null, address, input.serviceId, service.rows[0].starting_price, input.customerOffer ?? null, input.requestedDate, input.requestedTime, input.customerNotes ?? null, hasOffer ? 'NEGOTIATING' : 'PENDING', hasOffer ? 'CUSTOMER_OFFERED' : 'NOT_REQUESTED', paymentMethod, paymentVerificationStatus];
     const booking = await client.query<BookingRow>(sql(`insert into public.bookings (id, customer_name, customer_phone, customer_email, address, service_id, original_price, customer_offer, requested_date, requested_time, customer_notes, booking_status, negotiation_status, payment_method, payment_verification_status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id, order_id, booking_status, negotiation_status, original_price::text, customer_offer::text, requested_date::text, requested_time::text`, 'insert into bookings (id,order_id,customer_name,customer_phone,customer_email,address,service_id,original_price,customer_offer,requested_date,requested_time,customer_notes,booking_status,negotiation_status,payment_method,payment_verification_status) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'), client.dialect === 'mysql' ? values : [id, ...values.slice(2)]);
     const row = client.dialect === 'mysql' ? { id, order_id: mysqlOrderId!, booking_status: hasOffer ? 'NEGOTIATING' : 'PENDING', negotiation_status: hasOffer ? 'CUSTOMER_OFFERED' : 'NOT_REQUESTED', original_price: service.rows[0].starting_price, customer_offer: input.customerOffer ?? null, requested_date: input.requestedDate, requested_time: input.requestedTime } : booking.rows[0]!;
     if (hasOffer) await client.query(sql('insert into public.booking_negotiations (id, booking_id, actor, offered_price, message) values ($1, $2, $3, $4, $5)', 'insert into booking_negotiations (id, booking_id, actor, offered_price, message) values (?, ?, ?, ?, ?)'), [randomUUID(), row.id, 'CUSTOMER', input.customerOffer, input.negotiationMessage ?? null]);
