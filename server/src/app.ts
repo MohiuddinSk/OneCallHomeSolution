@@ -10,6 +10,7 @@ import { servicesRouter } from './routes/services.js';
 import { authRouter } from './routes/auth.js';
 import { adminRouter } from './routes/admin.js';
 import { contactRouter } from './routes/contact.js';
+import { workersRouter } from './routes/workers.js';
 
 export function createApp(db: Database = database) {
   const app = express();
@@ -27,6 +28,7 @@ export function createApp(db: Database = database) {
   });
   app.use('/api/services', servicesRouter(db));
   app.use('/api/contact', contactRouter(db));
+  app.use('/api/workers', workersRouter(db));
   app.use('/api/bookings', bookingsRouter(db));
   app.use('/api/auth', authRouter(db));
   app.use('/api/admin', adminRouter(db));
