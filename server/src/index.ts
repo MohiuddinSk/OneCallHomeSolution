@@ -35,6 +35,15 @@ async function runMySqlBootstrapMode() {
 async function start() {
   console.info(`Database dialect: ${env.DB_DIALECT}`);
   console.info(env.MYSQL_BOOTSTRAP_MODE ? `MySQL bootstrap mode: ${env.MYSQL_BOOTSTRAP_MODE}` : 'MySQL bootstrap mode: not set');
+  console.info('Raw WhatsApp environment:', {
+    whatsappEnabledPresent: process.env.WHATSAPP_ENABLED !== undefined,
+    whatsappEnabledNonEmpty: Boolean(process.env.WHATSAPP_ENABLED),
+    whatsappEnabledIsExactTrue: process.env.WHATSAPP_ENABLED === 'true',
+    phoneNumberIdPresent: process.env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID !== undefined,
+    phoneNumberIdNonEmpty: Boolean(process.env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID),
+    adminNumberPresent: process.env.WHATSAPP_ADMIN_NUMBER !== undefined,
+    adminNumberNonEmpty: Boolean(process.env.WHATSAPP_ADMIN_NUMBER)
+  });
   console.info(`WhatsApp enabled: ${env.WHATSAPP_ENABLED}`);
   console.info('WhatsApp configuration:', {
     phoneNumberIdConfigured: Boolean(env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID),
