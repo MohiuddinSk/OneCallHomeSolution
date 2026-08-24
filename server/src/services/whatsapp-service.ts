@@ -7,6 +7,7 @@ export type WhatsAppMessageType = 'booking_received_customer' | 'new_booking_adm
 type Recipient = 'CUSTOMER' | 'ADMIN';
 type Booking = { id: string; order_id: string; customer_name: string; customer_phone: string; service_name: string; original_price: string | null; customer_offer: string | null; counter_price: string | null; accepted_price: string | null; requested_date: string; requested_time: string; confirmed_date: string | null; confirmed_time: string | null };
 type FetchLike = typeof fetch;
+let disabledNoticeLogged = false;
 
 export function normalizeIndianWhatsAppNumber(value: string): string | null {
   const digits = value.trim().replace(/[\s+\-()]/g, '');
@@ -86,12 +87,15 @@ async function reserve(db: Database, booking: Booking, type: WhatsAppMessageType
 
 export async function sendWhatsApp(db: Database, orderId: string, type: WhatsAppMessageType, eventKey: string, fetchImpl: FetchLike = fetch) {
   // Explicit opt-in: disabled notifications are neither sent nor logged as failures.
-  if (env.WHATSAPP_ENABLED !== 'true') return { type, sent: false, skipped: true, reason: 'DISABLED' };
+  if (env.WHATSAPP_ENABLED !== 'true') {
+    if (!disabledNoticeLogged) { console.info('WhatsApp notification skipped: disabled'); disabledNoticeLogged = true; }
+    return { type, sent: false, skipped: true, reason: 'DISABLED' };
+  }
   const booking = await bookingForWhatsApp(db, orderId); if (!booking) return { type, sent: false, skipped: true, reason: 'BOOKING_NOT_FOUND' };
   const recipient: Recipient = customerMessage(type) ? 'CUSTOMER' : 'ADMIN';
   const phone = normalizeIndianWhatsAppNumber(recipient === 'CUSTOMER' ? booking.customer_phone : env.WHATSAPP_ADMIN_NUMBER ?? '');
   const payload = phone ? buildWhatsAppTemplatePayload(type, booking, phone) : null;
-  if (!phone || !payload || !env.FAST2SMS_API_KEY || !env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_LANGUAGE) { console.error('WhatsApp notification skipped', { type, orderId, reason: !phone ? 'INVALID_RECIPIENT' : !payload ? 'INVALID_TEMPLATE_DATA' : 'NOT_CONFIGURED' }); return { type, sent: false, skipped: true, reason: 'NOT_CONFIGURED_OR_INVALID' }; }
+  if (!phone || !payload || !env.FAST2SMS_API_KEY || !env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_LANGUAGE) { console.error('WhatsApp notification skipped', { type, reason: !phone ? 'INVALID_RECIPIENT' : !payload ? 'INVALID_TEMPLATE_DATA' : 'NOT_CONFIGURED' }); return { type, sent: false, skipped: true, reason: 'NOT_CONFIGURED_OR_INVALID' }; }
   const logId = await reserve(db, booking, type, recipient, phone, eventKey); if (!logId) return { type, sent: false, skipped: true, reason: 'DUPLICATE' };
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10_000);
   try {

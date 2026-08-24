@@ -35,6 +35,19 @@ async function runMySqlBootstrapMode() {
 async function start() {
   console.info(`Database dialect: ${env.DB_DIALECT}`);
   console.info(env.MYSQL_BOOTSTRAP_MODE ? `MySQL bootstrap mode: ${env.MYSQL_BOOTSTRAP_MODE}` : 'MySQL bootstrap mode: not set');
+  console.info(`WhatsApp enabled: ${env.WHATSAPP_ENABLED}`);
+  console.info('WhatsApp configuration:', {
+    phoneNumberIdConfigured: Boolean(env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID),
+    adminNumberConfigured: Boolean(env.WHATSAPP_ADMIN_NUMBER),
+    templateLanguageConfigured: Boolean(env.WHATSAPP_TEMPLATE_LANGUAGE),
+    bookingReceivedTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_BOOKING_RECEIVED),
+    newBookingAdminTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_NEW_BOOKING_ADMIN),
+    bookingConfirmedTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_BOOKING_CONFIRMED),
+    customerOfferAdminTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_CUSTOMER_OFFER_ADMIN),
+    adminCounterOfferTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_ADMIN_COUNTER_OFFER),
+    bookingCompletedTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_BOOKING_COMPLETED),
+    apiKeyConfigured: Boolean(env.FAST2SMS_API_KEY)
+  });
   await runMySqlBootstrapMode();
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.info(`Server listening on port ${env.PORT}`);

@@ -13,7 +13,7 @@ const multerScreenshot = multer({ storage: multer.memoryStorage(), limits: { fil
 export function bookingsRouter(db: Database) {
   const router = Router();
   router.post('/', bookingLimiter, async (request, response, next) => {
-    try { const booking=await createBooking(db, parseInput(createBookingSchema, request.body)); const [email, whatsapp] = await Promise.all([trySendBookingEmail(db,booking.orderId,'NEW_BOOKING'), Promise.all([trySendWhatsApp(() => sendBookingReceivedCustomer(db, booking.orderId)), trySendWhatsApp(() => sendNewBookingAdmin(db, booking.orderId))])]); response.status(201).json({ success: true, data: { ...booking, email, whatsapp } }); } catch (error) { next(error); }
+    try { const booking=await createBooking(db, parseInput(createBookingSchema, request.body)); const [email, whatsapp] = await Promise.all([trySendBookingEmail(db,booking.orderId,'NEW_BOOKING'), Promise.all([trySendWhatsApp(() => { console.info('WhatsApp trigger: booking_created_customer'); return sendBookingReceivedCustomer(db, booking.orderId); }), trySendWhatsApp(() => { console.info('WhatsApp trigger: booking_created_admin'); return sendNewBookingAdmin(db, booking.orderId); })])]); response.status(201).json({ success: true, data: { ...booking, email, whatsapp } }); } catch (error) { next(error); }
   });
   router.post('/:orderId/screenshot', bookingLimiter, multerScreenshot.single('screenshot'), async (request, response, next) => {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); const phone = parseInput(phoneParamSchema, request.body.phone); const result = await uploadScreenshot(db, orderId, phone, request.file); response.status(200).json({ success: true, data: result }); } catch (error) { next(error); }
@@ -25,7 +25,7 @@ export function bookingsRouter(db: Database) {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); const query = parseInput(trackingSchema, request.query); response.json({ success: true, data: await getTracking(db, orderId, query.phone) }); } catch (error) { next(error); }
   });
   router.post('/:orderId/negotiate', negotiationLimiter, async (request, response, next) => {
-    try { const orderId = parseInput(orderIdSchema, request.params.orderId); const booking = await addNegotiation(db, orderId, parseInput(negotiationSchema, request.body)); const whatsapp = await trySendWhatsApp(() => sendCustomerOfferAdmin(db, orderId, booking.negotiationId)); response.json({ success: true, data: { ...booking, whatsapp } }); } catch (error) { next(error); }
+    try { const orderId = parseInput(orderIdSchema, request.params.orderId); const booking = await addNegotiation(db, orderId, parseInput(negotiationSchema, request.body)); const whatsapp = await trySendWhatsApp(() => { console.info('WhatsApp trigger: customer_counter_offer'); return sendCustomerOfferAdmin(db, orderId, booking.negotiationId); }); response.json({ success: true, data: { ...booking, whatsapp } }); } catch (error) { next(error); }
   });
   router.post('/:orderId/counter-response', negotiationLimiter, async (request, response, next) => {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); response.json({ success: true, data: await respondToCounter(db, orderId, parseInput(counterResponseSchema, request.body)) }); } catch (error) { next(error); }
