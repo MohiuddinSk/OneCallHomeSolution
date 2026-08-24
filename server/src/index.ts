@@ -5,6 +5,7 @@ import { runMySqlInit } from './scripts/mysql-init.js';
 import { runMySqlSeed } from './scripts/mysql-seed.js';
 import { runBootstrapAdmin } from './scripts/bootstrap-admin.js';
 import { runMySqlSmoke } from './scripts/mysql-smoke.js';
+import { runMySqlMigrations } from './scripts/mysql-migrate.js';
 
 function safeError(error: unknown) {
   const value = error as { code?: unknown; message?: unknown };
@@ -19,6 +20,7 @@ async function runMySqlBootstrapMode() {
     if (env.MYSQL_BOOTSTRAP_MODE === 'seed') { await runMySqlSeed(); return; }
     if (env.MYSQL_BOOTSTRAP_MODE === 'bootstrap-admin') { await runBootstrapAdmin(); return; }
     if (env.MYSQL_BOOTSTRAP_MODE === 'smoke') { await runMySqlSmoke(); return; }
+    if (env.MYSQL_BOOTSTRAP_MODE === 'migrate') { await runMySqlMigrations(); return; }
     const version = await database.query<{ version: string }>('SELECT VERSION() AS version');
     await database.query('SELECT 1');
     console.info(`MySQL version: ${version.rows[0]?.version ?? 'unknown'}`);
@@ -26,6 +28,7 @@ async function runMySqlBootstrapMode() {
   } catch (error) {
     console.error(`MySQL bootstrap ${env.MYSQL_BOOTSTRAP_MODE}: FAILED`);
     console.error(safeError(error));
+    if (env.MYSQL_BOOTSTRAP_MODE === 'migrate') throw error;
   }
 }
 

@@ -6,13 +6,14 @@ import { negotiationLimiter, trackingLimiter, bookingLimiter } from '../middlewa
 import { counterResponseSchema, createBookingSchema, negotiationSchema, orderIdSchema, phoneParamSchema, selectSlotSchema, trackingSchema } from '../validators/booking.js';
 import { parseInput } from '../utils/validation.js';
 import { trySendBookingEmail } from '../services/email-service.js';
+import { sendBookingReceivedCustomer, sendCustomerOfferAdmin, sendNewBookingAdmin, trySendWhatsApp } from '../services/whatsapp-service.js';
 
 const multerScreenshot = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 export function bookingsRouter(db: Database) {
   const router = Router();
   router.post('/', bookingLimiter, async (request, response, next) => {
-    try { const booking=await createBooking(db, parseInput(createBookingSchema, request.body)); const email=await trySendBookingEmail(db,booking.orderId,'NEW_BOOKING'); response.status(201).json({ success: true, data: { ...booking, email } }); } catch (error) { next(error); }
+    try { const booking=await createBooking(db, parseInput(createBookingSchema, request.body)); const [email, whatsapp] = await Promise.all([trySendBookingEmail(db,booking.orderId,'NEW_BOOKING'), Promise.all([trySendWhatsApp(() => sendBookingReceivedCustomer(db, booking.orderId)), trySendWhatsApp(() => sendNewBookingAdmin(db, booking.orderId))])]); response.status(201).json({ success: true, data: { ...booking, email, whatsapp } }); } catch (error) { next(error); }
   });
   router.post('/:orderId/screenshot', bookingLimiter, multerScreenshot.single('screenshot'), async (request, response, next) => {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); const phone = parseInput(phoneParamSchema, request.body.phone); const result = await uploadScreenshot(db, orderId, phone, request.file); response.status(200).json({ success: true, data: result }); } catch (error) { next(error); }
@@ -24,7 +25,7 @@ export function bookingsRouter(db: Database) {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); const query = parseInput(trackingSchema, request.query); response.json({ success: true, data: await getTracking(db, orderId, query.phone) }); } catch (error) { next(error); }
   });
   router.post('/:orderId/negotiate', negotiationLimiter, async (request, response, next) => {
-    try { const orderId = parseInput(orderIdSchema, request.params.orderId); response.json({ success: true, data: await addNegotiation(db, orderId, parseInput(negotiationSchema, request.body)) }); } catch (error) { next(error); }
+    try { const orderId = parseInput(orderIdSchema, request.params.orderId); const booking = await addNegotiation(db, orderId, parseInput(negotiationSchema, request.body)); const whatsapp = await trySendWhatsApp(() => sendCustomerOfferAdmin(db, orderId, booking.negotiationId)); response.json({ success: true, data: { ...booking, whatsapp } }); } catch (error) { next(error); }
   });
   router.post('/:orderId/counter-response', negotiationLimiter, async (request, response, next) => {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); response.json({ success: true, data: await respondToCounter(db, orderId, parseInput(counterResponseSchema, request.body)) }); } catch (error) { next(error); }

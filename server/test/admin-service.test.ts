@@ -41,7 +41,8 @@ test('rejects only valid booking states', async () => {
 
 test('counter offers append a negotiation record and wait for the customer', async () => {
   const { db, calls } = transactionDb([{ rows: [booking] }, { rows: [] }, { rows: [] }]);
-  assert.deepEqual(await counterBooking(db, booking.order_id, { counterPrice: 850, message: 'Best available rate' }), { orderId: booking.order_id, status: 'AWAITING_CUSTOMER' });
+  const result = await counterBooking(db, booking.order_id, { counterPrice: 850, message: 'Best available rate' });
+  assert.equal(result.orderId, booking.order_id); assert.equal(result.status, 'AWAITING_CUSTOMER'); assert.match(result.negotiationId, /^[0-9a-f-]{36}$/i);
   assert.ok(calls.some(sql => sql.includes('insert into public.booking_negotiations')));
   assert.ok(calls.some(sql => sql.includes("booking_status='AWAITING_CUSTOMER'")));
 });

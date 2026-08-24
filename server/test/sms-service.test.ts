@@ -6,20 +6,10 @@ import { ApiError } from '../src/errors.js';
 import { createFast2SmsClient } from '../src/services/fast2sms-service.js';
 import { sendBookingSms, type SmsType } from '../src/services/sms-service.js';
 
-test('Quick SMS posts the documented q-route request and accepts a valid provider response', async () => {
-  let request: RequestInit | undefined;
-  const client = createFast2SmsClient('test-key', async (_url, init) => { request = init; return new Response(JSON.stringify({ return: true, request_id: 'provider-1' }), { status: 200 }); });
-  assert.deepEqual(await client.send('+919999999999', 'Booking confirmed'), { providerStatus: 'ACCEPTED', providerMessageId: 'provider-1' });
-  assert.equal(request?.method, 'POST'); assert.equal(request?.headers instanceof Headers ? request.headers.get('Authorization') : (request?.headers as Record<string, string>).Authorization, 'test-key');
-  assert.deepEqual(JSON.parse(String(request?.body)), { route: 'q', numbers: '9999999999', message: 'Booking confirmed' });
-});
-
-test('Quick SMS handles provider, network, malformed-response, and missing-config failures safely', async () => {
-  const provider = createFast2SmsClient('test-key', async () => new Response(JSON.stringify({ return: false }), { status: 200 }));
-  const network = createFast2SmsClient('test-key', async () => { throw new Error('socket'); });
-  const malformed = createFast2SmsClient('test-key', async () => new Response('not json', { status: 200 }));
-  const missing = createFast2SmsClient(undefined, async () => new Response());
-  for (const [client, code] of [[provider, 'SMS_PROVIDER_FAILURE'], [network, 'SMS_NETWORK_FAILURE'], [malformed, 'SMS_PROVIDER_RESPONSE_INVALID'], [missing, 'SMS_NOT_CONFIGURED']] as const) await assert.rejects(() => client.send('+919999999999', 'test'), (error: unknown) => error instanceof ApiError && error.code === code);
+test('retired QuickSMS sender returns SMS_RETIRED without contacting any provider', async () => {
+  let calls = 0; const client = createFast2SmsClient('test-key', async () => { calls += 1; return new Response(); });
+  await assert.rejects(() => client.send('+919999999999', 'test'), (error: unknown) => error instanceof ApiError && error.code === 'SMS_RETIRED' && error.status === 503);
+  assert.equal(calls, 0);
 });
 
 function smsDb() {

@@ -62,9 +62,11 @@ Admin APIs use persisted HTTP-only sessions, Zod validation, parameterized SQL, 
 
 Verification completed: `pnpm typecheck`, `pnpm lint`, `pnpm --filter @onecall/server test` (24/24 passing), and `pnpm build`. The root workspace intentionally has no `test` script, so the server test command is the applicable test invocation.
 
-## Phase 7 — COMPLETE: Fast2SMS Quick SMS
+## Phase 7 — COMPLETE: Fast2SMS WhatsApp
 
-Server-side Fast2SMS Quick SMS uses `FAST2SMS_API_KEY` only. It sends authenticated booking-action notifications through the official Quick SMS `POST /dev/bulkV2` `route=q` API for confirmations, counter offers, rejections, and alternative-slot proposals. No DLT sender IDs, templates, message IDs, or browser-side provider access are used.
+QuickSMS is retired and cannot make provider requests. Active booking notifications use the Fast2SMS WhatsApp Meta template API, with the six approved templates: `booking_received_customer`, `new_booking_admin`, `booking_confirmed_customer`, `customer_counter_offer_admin`, `admin_counter_offer_customer`, and `booking_completed_customer`. `WHATSAPP_ENABLED` defaults to `false` and must be explicitly set to `true` only after controlled validation. Customer templates use the approved Track Order CTA; admin templates use their static Open Admin button.
+
+The incremental MySQL migration `20260824000100_whatsapp_logs.sql` creates `whatsapp_logs`; select `MYSQL_BOOTSTRAP_MODE=migrate` only for a controlled deployment migration, then return it to `info`. `sms_logs` remains historical data only. The admin reminder action is disabled pending a separately approved WhatsApp reminder template.
 
 Each action commits its booking change before delivery begins; provider waits never hold the booking transaction open. Delivery attempts use `sms_logs` with provider status, safe provider request ID where available, success/failure, and sequential attempt numbers. A successful message type is not sent again, including duplicate confirmation attempts blocked by the confirmed booking state. Failed sends leave the booking state correct, record a safe failure, and may be retried only through the authenticated admin retry endpoint. Network, timeout, non-success, malformed provider response, invalid recipient, and missing configuration return safe errors without exposing credentials.
 

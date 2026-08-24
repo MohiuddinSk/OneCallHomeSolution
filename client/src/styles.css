@@ -515,3 +515,8 @@ body{min-width:0}
 @media(max-width:360px){.admin-search-toolbar{grid-template-columns:1fr}.admin-search-toolbar input{grid-column:auto}}
 .service-save-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:10px 0 16px}.service-save-bar .filter-summary{margin:0}.service-save-bar .button{min-height:44px;white-space:nowrap}.service-modified{background:#fffdf4;border-left:3px solid #f8bd18}.service-modified small{color:#b67700!important;font-weight:800}
 @media(max-width:600px){.service-save-bar{align-items:stretch;flex-direction:column}.service-save-bar .button{width:100%}}
+
+/* The only two direct action buttons in this card are reminder and completion.
+   There is no approved reminder template, so hide the former without issuing a request. */
+.admin-action-card:has(> h3:first-child + button + button)>button:first-of-type{display:none}
+.admin-action-card:has(> h3:first-child + button + button)::after{content:'WhatsApp reminder template not configured';display:block;color:#718696;font-size:13px;margin:8px 0}

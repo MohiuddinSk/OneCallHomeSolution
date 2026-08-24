@@ -62,9 +62,10 @@ export async function addNegotiation(db: Database, orderId: string, input: Negot
   return withTransaction(db, async (client) => {
     const booking = await ownedBooking(client, orderId, input.phone, true);
     if (!['PENDING', 'NEGOTIATING', 'AWAITING_CUSTOMER'].includes(booking.booking_status)) throw new ApiError(409, 'BOOKING_NOT_NEGOTIABLE', 'This booking cannot be negotiated');
-    await client.query(sql('insert into public.booking_negotiations (id, booking_id, actor, offered_price, message) values ($1,$2,$3,$4,$5)', 'insert into booking_negotiations (id, booking_id, actor, offered_price, message) values (?,?,?,?,?)'), [randomUUID(), booking.id, 'CUSTOMER', input.offeredPrice, input.message ?? null]);
+    const negotiationId = randomUUID();
+    await client.query(sql('insert into public.booking_negotiations (id, booking_id, actor, offered_price, message) values ($1,$2,$3,$4,$5)', 'insert into booking_negotiations (id, booking_id, actor, offered_price, message) values (?,?,?,?,?)'), [negotiationId, booking.id, 'CUSTOMER', input.offeredPrice, input.message ?? null]);
     await client.query(sql("update public.bookings set customer_offer=$1, booking_status='NEGOTIATING', negotiation_status='CUSTOMER_OFFERED' where id=$2", "update bookings set customer_offer=?, booking_status='NEGOTIATING', negotiation_status='CUSTOMER_OFFERED' where id=?"), [input.offeredPrice, booking.id]);
-    return { orderId: booking.order_id, status: 'NEGOTIATING', negotiationStatus: 'CUSTOMER_OFFERED' };
+    return { orderId: booking.order_id, status: 'NEGOTIATING', negotiationStatus: 'CUSTOMER_OFFERED', negotiationId };
   });
 }
 
