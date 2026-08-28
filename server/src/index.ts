@@ -7,6 +7,7 @@ import { runBootstrapAdmin } from './scripts/bootstrap-admin.js';
 import { runMySqlSmoke } from './scripts/mysql-smoke.js';
 import { runMySqlMigrations, whatsappDeliverySchema } from './scripts/mysql-migrate.js';
 import { setWhatsAppDeliverySchemaReady } from './services/whatsapp-service.js';
+import { secretFingerprint } from './utils/secret-fingerprint.js';
 
 function safeError(error: unknown) {
   const value = error as { code?: unknown; message?: unknown };
@@ -45,6 +46,7 @@ async function start() {
     adminNumberConfigured: Boolean(env.WHATSAPP_ADMIN_NUMBER),
     adminNumberSource: env.WHATSAPP_ADMIN_NUMBER_SOURCE,
     apiKeyConfigured: Boolean(env.FAST2SMS_API_KEY),
+    apiKeyFingerprint: secretFingerprint(env.FAST2SMS_API_KEY),
     templateLanguageConfigured: Boolean(env.WHATSAPP_TEMPLATE_LANGUAGE),
     templateNamesConfigured: env.WHATSAPP_TEMPLATE_NAMES_CONFIGURED
   });
