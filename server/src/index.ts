@@ -5,7 +5,8 @@ import { runMySqlInit } from './scripts/mysql-init.js';
 import { runMySqlSeed } from './scripts/mysql-seed.js';
 import { runBootstrapAdmin } from './scripts/bootstrap-admin.js';
 import { runMySqlSmoke } from './scripts/mysql-smoke.js';
-import { runMySqlMigrations } from './scripts/mysql-migrate.js';
+import { runMySqlMigrations, whatsappDeliverySchema } from './scripts/mysql-migrate.js';
+import { setWhatsAppDeliverySchemaReady } from './services/whatsapp-service.js';
 
 function safeError(error: unknown) {
   const value = error as { code?: unknown; message?: unknown };
@@ -48,6 +49,11 @@ async function start() {
     templateNamesConfigured: env.WHATSAPP_TEMPLATE_NAMES_CONFIGURED
   });
   await runMySqlBootstrapMode();
+  if (env.DB_DIALECT === 'mysql') {
+    const schema = await whatsappDeliverySchema(database);
+    console.info('WhatsApp delivery schema:', schema);
+    setWhatsAppDeliverySchemaReady(schema.providerRequestIdExists);
+  }
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     console.info(`Server listening on port ${env.PORT}`);
   });

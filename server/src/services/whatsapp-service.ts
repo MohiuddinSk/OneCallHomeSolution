@@ -10,6 +10,9 @@ type Booking = { id: string; order_id: string; customer_name: string; customer_p
 type FetchLike = typeof fetch;
 let disabledNoticeLogged = false;
 let responseDiagnosticLogged = false;
+let deliverySchemaReady = env.NODE_ENV !== 'production' || env.DB_DIALECT !== 'mysql';
+
+export function setWhatsAppDeliverySchemaReady(ready: boolean) { deliverySchemaReady = ready; }
 
 export type WhatsAppDeliveryStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
 
@@ -77,6 +80,7 @@ export function fast2SmsDeliveryStatus(value: unknown): WhatsAppDeliveryStatus |
   switch (typeof value === 'string' ? value.toLowerCase() : '') { case 'accepted': case 'sent': return 'SENT'; case 'delivered': return 'DELIVERED'; case 'read': return 'READ'; case 'failed': return 'FAILED'; default: return null; }
 }
 export async function updateWhatsAppDeliveryStatus(db: Database, requestId: string, nextStatus: WhatsAppDeliveryStatus, failure?: { code: string; message: string }) {
+  if (!deliverySchemaReady) return false;
   const found = await db.query<{ id: string; status: WhatsAppDeliveryStatus | 'PENDING' }>(sql('select id,status from public.whatsapp_logs where provider_request_id=$1 for update', 'select id,status from whatsapp_logs where provider_request_id=? for update'), [requestId]);
   const current = found.rows[0];
   if (!current || current.status === 'READ' || current.status === 'FAILED' || (current.status === 'DELIVERED' && nextStatus !== 'READ') || (current.status === 'SENT' && nextStatus === 'SENT')) return false;
@@ -108,6 +112,7 @@ export async function sendWhatsApp(db: Database, orderId: string, type: WhatsApp
     if (!disabledNoticeLogged) { console.info('WhatsApp notification skipped: disabled'); disabledNoticeLogged = true; }
     return { type, sent: false, skipped: true, reason: 'DISABLED' };
   }
+  if (!deliverySchemaReady) { console.info('WhatsApp notification skipped: delivery schema not ready'); return { type, sent: false, skipped: true, reason: 'DELIVERY_SCHEMA_NOT_READY' }; }
   const booking = await bookingForWhatsApp(db, orderId); if (!booking) return { type, sent: false, skipped: true, reason: 'BOOKING_NOT_FOUND' };
   const recipient: Recipient = customerMessage(type) ? 'CUSTOMER' : 'ADMIN';
   const phone = normalizeIndianWhatsAppNumber(recipient === 'CUSTOMER' ? booking.customer_phone : env.WHATSAPP_ADMIN_NUMBER ?? '');

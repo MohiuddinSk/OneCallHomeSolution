@@ -24,7 +24,7 @@ rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 mkdirSync(outDir, { recursive: true });
 
-for (const entry of ['package.json', 'package-lock.json', 'tsconfig.base.json', 'eslint.config.mjs', '.env.example', 'client', 'server', 'shared', 'scripts']) {
+for (const entry of ['package.json', 'package-lock.json', 'tsconfig.base.json', 'eslint.config.mjs', '.env.example', 'client', 'server', 'shared', 'scripts', 'mysql']) {
   const from = join(root, entry);
   if (!existsSync(from)) continue;
   cpSync(from, join(stage, entry), { recursive: true, filter: (src) => !skip(src) });

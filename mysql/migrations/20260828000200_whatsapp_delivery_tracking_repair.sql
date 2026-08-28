@@ -1,0 +1,2 @@
+-- Executed by the guarded TypeScript repair in mysql-migrate.ts.
+-- It only adds a missing provider_request_id column and index.

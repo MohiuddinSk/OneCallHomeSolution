@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendWhatsApp, updateWhatsAppDeliveryStatus } from '../src/services/whatsapp-service.js';
+import { buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendWhatsApp, setWhatsAppDeliverySchemaReady, updateWhatsAppDeliveryStatus } from '../src/services/whatsapp-service.js';
 import type { Database } from '../src/db/pool.js';
 import { normalizeIndianMobile } from '@onecall/shared';
 import { createFast2SmsClient } from '../src/services/fast2sms-service.js';
@@ -64,6 +64,12 @@ test('mocked Fast2SMS responses store a request ID and reject application-level 
   const badHttp = whatsappDb();
   const httpFailed = await sendWhatsApp(badHttp.db, booking.order_id, 'booking_received_customer', 'send-http', async () => new Response(JSON.stringify({ error: { code: 'BAD_REQUEST', message: 'bad request' } }), { status: 400 }));
   assert.equal(httpFailed.sent, false);
+});
+
+test('a missing delivery schema safely skips WhatsApp without affecting business work', async () => {
+  setWhatsAppDeliverySchemaReady(false);
+  try { const result = await sendWhatsApp(whatsappDb().db, booking.order_id, 'booking_received_customer', 'schema-missing'); assert.equal(result.reason, 'DELIVERY_SCHEMA_NOT_READY'); }
+  finally { setWhatsAppDeliverySchemaReady(true); }
 });
 
 test('maps all approved template body variables in exact order', () => {
