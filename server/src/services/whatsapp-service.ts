@@ -108,6 +108,34 @@ async function reserve(db: Database, booking: Booking, type: WhatsAppMessageType
 }
 
 function safeDatabaseCode(error: unknown) { const code = (error as { code?: unknown })?.code; return typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code : 'UNKNOWN'; }
+const transientLeaseCodes = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
+const leaseRetryDelays = [0, 75, 200] as const;
+
+const waitForLeaseRetry = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+
+export async function acquireWhatsAppLease(db: Database, booking: Booking, type: WhatsAppMessageType, recipient: Recipient, phone: string, eventKey: string, wait: (milliseconds: number) => Promise<void> = waitForLeaseRetry): Promise<LeaseResult> {
+  let lastError: unknown;
+  for (let index = 0; index < leaseRetryDelays.length; index += 1) {
+    const attempt = index + 1;
+    try {
+      const lease = await reserve(db, booking, type, recipient, phone, eventKey);
+      if (lease.id && attempt > 1) console.info('WhatsApp lease acquired after retry', { messageType: type, attempt });
+      return lease;
+    } catch (error) {
+      lastError = error;
+      const code = safeDatabaseCode(error);
+      const transient = db.dialect === 'mysql' && transientLeaseCodes.has(code);
+      if (!transient) throw error;
+      console.warn('WhatsApp lease transient DB conflict', { messageType: type, code, attempt });
+      if (attempt === leaseRetryDelays.length) {
+        console.error('WhatsApp lease failed after retries', { messageType: type, code });
+        throw error;
+      }
+      await wait(leaseRetryDelays[index + 1]!);
+    }
+  }
+  throw lastError;
+}
 
 export async function sendWhatsApp(db: Database, orderId: string, type: WhatsAppMessageType, eventKey: string, fetchImpl: FetchLike = fetch) {
   const adminNotification = type === 'new_booking_admin';
@@ -127,7 +155,7 @@ export async function sendWhatsApp(db: Database, orderId: string, type: WhatsApp
   if (!phone || !payload || !env.FAST2SMS_API_KEY || !env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_LANGUAGE) { console.error('WhatsApp notification skipped', { type, reason: !phone ? 'INVALID_RECIPIENT' : !payload ? 'INVALID_TEMPLATE_DATA' : 'NOT_CONFIGURED' }); if (adminNotification) console.info(`WhatsApp admin lease skipped: ${!phone ? 'invalid_recipient' : 'configuration_missing'}`); return { type, sent: false, skipped: true, reason: 'NOT_CONFIGURED_OR_INVALID' }; }
   if (adminNotification) console.info('WhatsApp admin lease attempt: new_booking_admin');
   let lease: LeaseResult;
-  try { lease = await reserve(db, booking, type, recipient, phone, eventKey); }
+  try { lease = await acquireWhatsAppLease(db, booking, type, recipient, phone, eventKey); }
   catch (error) { if (adminNotification) console.error('WhatsApp admin log insert failed', { code: safeDatabaseCode(error) }); return { type, sent: false, skipped: false, reason: 'DATABASE_ERROR' }; }
   if (!lease.id) { if (adminNotification) console.info(`WhatsApp admin lease skipped: ${lease.reason}`); return { type, sent: false, skipped: true, reason: 'DUPLICATE' }; }
   if (adminNotification) console.info('WhatsApp admin lease acquired: true');
@@ -154,4 +182,10 @@ export const sendAdminCounterOffer = (db: Database, orderId: string, negotiation
 export const sendBookingCompleted = (db: Database, orderId: string) => sendWhatsApp(db, orderId, 'booking_completed_customer', 'booking_completed_customer');
 export async function trySendWhatsApp(send: () => Promise<unknown>) {
   try { return await send(); } catch { return { sent: false, skipped: false, reason: 'LOGGING_OR_DELIVERY_FAILURE' }; }
+}
+
+export async function sendBookingCreatedWhatsApps(customer: () => Promise<unknown>, admin: () => Promise<unknown>) {
+  const customerResult = await trySendWhatsApp(customer);
+  const adminResult = await trySendWhatsApp(admin);
+  return [customerResult, adminResult] as const;
 }

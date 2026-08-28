@@ -6,14 +6,14 @@ import { negotiationLimiter, trackingLimiter, bookingLimiter } from '../middlewa
 import { counterResponseSchema, createBookingSchema, negotiationSchema, orderIdSchema, phoneParamSchema, selectSlotSchema, trackingSchema } from '../validators/booking.js';
 import { parseInput } from '../utils/validation.js';
 import { trySendBookingEmail } from '../services/email-service.js';
-import { sendBookingReceivedCustomer, sendCustomerOfferAdmin, sendNewBookingAdmin, trySendWhatsApp } from '../services/whatsapp-service.js';
+import { sendBookingCreatedWhatsApps, sendBookingReceivedCustomer, sendCustomerOfferAdmin, sendNewBookingAdmin, trySendWhatsApp } from '../services/whatsapp-service.js';
 
 const multerScreenshot = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 export function bookingsRouter(db: Database) {
   const router = Router();
   router.post('/', bookingLimiter, async (request, response, next) => {
-    try { const booking=await createBooking(db, parseInput(createBookingSchema, request.body)); const [email, whatsapp] = await Promise.all([trySendBookingEmail(db,booking.orderId,'NEW_BOOKING'), Promise.all([trySendWhatsApp(() => { console.info('WhatsApp trigger: booking_created_customer'); return sendBookingReceivedCustomer(db, booking.orderId); }), trySendWhatsApp(() => { console.info('WhatsApp trigger: booking_created_admin'); return sendNewBookingAdmin(db, booking.orderId); })])]); response.status(201).json({ success: true, data: { ...booking, email, whatsapp } }); } catch (error) { next(error); }
+    try { const booking=await createBooking(db, parseInput(createBookingSchema, request.body)); const emailPromise = trySendBookingEmail(db,booking.orderId,'NEW_BOOKING'); const whatsapp = await sendBookingCreatedWhatsApps(() => { console.info('WhatsApp trigger: booking_created_customer'); return sendBookingReceivedCustomer(db, booking.orderId); }, () => { console.info('WhatsApp trigger: booking_created_admin'); return sendNewBookingAdmin(db, booking.orderId); }); const email = await emailPromise; response.status(201).json({ success: true, data: { ...booking, email, whatsapp } }); } catch (error) { next(error); }
   });
   router.post('/:orderId/screenshot', bookingLimiter, multerScreenshot.single('screenshot'), async (request, response, next) => {
     try { const orderId = parseInput(orderIdSchema, request.params.orderId); const phone = parseInput(phoneParamSchema, request.body.phone); const result = await uploadScreenshot(db, orderId, phone, request.file); response.status(200).json({ success: true, data: result }); } catch (error) { next(error); }

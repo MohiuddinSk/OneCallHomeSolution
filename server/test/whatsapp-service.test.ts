@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendWhatsApp, setWhatsAppDeliverySchemaReady, updateWhatsAppDeliveryStatus } from '../src/services/whatsapp-service.js';
+import { acquireWhatsAppLease, buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendBookingCreatedWhatsApps, sendWhatsApp, setWhatsAppDeliverySchemaReady, updateWhatsAppDeliveryStatus } from '../src/services/whatsapp-service.js';
 import type { Database } from '../src/db/pool.js';
 import { normalizeIndianMobile } from '@onecall/shared';
 import { createFast2SmsClient } from '../src/services/fast2sms-service.js';
@@ -54,6 +54,40 @@ function whatsappDb(bookingId = 'b1') {
   return { db: { dialect: 'mysql' as const, query, async connect() { return client; }, async end() {} } as Database, writes };
 }
 
+function leaseRetryDb(codes: string[]) {
+  let connects = 0;
+  const writes: Array<readonly unknown[] | undefined> = [];
+  const query = async (text: unknown, values?: readonly unknown[]) => {
+    const statement = String(text);
+    if (statement.includes('select b.id,b.order_id,b.customer_name')) return { rows: [{ ...booking, customer_phone: '9082058175' }], rowCount: 1 };
+    writes.push(values);
+    return { rows: [], rowCount: 1 };
+  };
+  const db = {
+    dialect: 'mysql' as const,
+    query,
+    async connect() {
+      connects += 1;
+      return {
+        dialect: 'mysql' as const,
+        async query(text: unknown, values?: readonly unknown[]) {
+          if (String(text).includes('select id,status,updated_at')) {
+            const code = codes.shift();
+            if (code) throw Object.assign(new Error(code), { code });
+            return { rows: [], rowCount: 0 };
+          }
+          writes.push(values);
+          return { rows: [], rowCount: 1 };
+        },
+        async command() {},
+        release() {}
+      };
+    },
+    async end() {}
+  } as Database;
+  return { db, writes, connects: () => connects };
+}
+
 test('mocked Fast2SMS responses store a request ID and reject application-level failures', async () => {
   const success = whatsappDb();
   const sent = await sendWhatsApp(success.db, booking.order_id, 'booking_received_customer', 'send-success', async () => new Response(JSON.stringify({ success: true, request_id: 'request-1' }), { status: 200 }));
@@ -70,6 +104,36 @@ test('a missing delivery schema safely skips WhatsApp without affecting business
   setWhatsAppDeliverySchemaReady(false);
   try { const result = await sendWhatsApp(whatsappDb().db, booking.order_id, 'booking_received_customer', 'schema-missing'); assert.equal(result.reason, 'DELIVERY_SCHEMA_NOT_READY'); }
   finally { setWhatsAppDeliverySchemaReady(true); }
+});
+
+test('booking-created notification attempts are serialized and isolate a customer failure', async () => {
+  const events: string[] = [];
+  const results = await sendBookingCreatedWhatsApps(async () => { events.push('customer-start'); await Promise.resolve(); events.push('customer-end'); throw new Error('customer failure'); }, async () => { events.push('admin-start'); return { sent: true }; });
+  assert.deepEqual(events, ['customer-start', 'customer-end', 'admin-start']);
+  assert.equal((results[0] as { reason?: string }).reason, 'LOGGING_OR_DELIVERY_FAILURE');
+  assert.deepEqual(results[1], { sent: true });
+});
+
+test('retries only transient MySQL lease conflicts before a single provider request', async () => {
+  const fixture = leaseRetryDb(['ER_LOCK_DEADLOCK']);
+  let providerCalls = 0;
+  const result = await sendWhatsApp(fixture.db, booking.order_id, 'booking_received_customer', 'deadlock-retry', async () => { providerCalls += 1; return new Response('{}', { status: 200 }); });
+  assert.equal(result.sent, true);
+  assert.equal(fixture.connects(), 2);
+  assert.equal(providerCalls, 1);
+});
+
+test('retries lock wait timeouts, but not non-transient lease errors, with a maximum of three attempts', async () => {
+  const retry = leaseRetryDb(['ER_LOCK_WAIT_TIMEOUT']);
+  const acquired = await acquireWhatsAppLease(retry.db, booking, 'new_booking_admin', 'ADMIN', '918208446526', 'new_booking_admin', async () => {});
+  assert.ok(acquired.id); assert.equal(retry.connects(), 2);
+  const nonTransient = leaseRetryDb(['ER_BAD_FIELD_ERROR']);
+  await assert.rejects(() => acquireWhatsAppLease(nonTransient.db, booking, 'new_booking_admin', 'ADMIN', '918208446526', 'new_booking_admin', async () => {}));
+  assert.equal(nonTransient.connects(), 1);
+  const exhausted = leaseRetryDb(['ER_LOCK_DEADLOCK', 'ER_LOCK_DEADLOCK', 'ER_LOCK_DEADLOCK']);
+  const waits: number[] = [];
+  await assert.rejects(() => acquireWhatsAppLease(exhausted.db, booking, 'new_booking_admin', 'ADMIN', '918208446526', 'new_booking_admin', async (milliseconds) => { waits.push(milliseconds); }));
+  assert.equal(exhausted.connects(), 3); assert.deepEqual(waits, [75, 200]);
 });
 
 test('admin notifications use the dedicated recipient and booking-specific lease keys', async () => {
