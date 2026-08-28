@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildWhatsAppTemplatePayload, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber } from '../src/services/whatsapp-service.js';
+import { buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendWhatsApp, updateWhatsAppDeliveryStatus } from '../src/services/whatsapp-service.js';
+import type { Database } from '../src/db/pool.js';
+import { normalizeIndianMobile } from '@onecall/shared';
 import { createFast2SmsClient } from '../src/services/fast2sms-service.js';
 
 const booking = { id: 'b1', order_id: 'OC-20260824-0001', customer_name: 'Asha', customer_phone: '+91 84465-70223', service_name: 'House Cleaning', original_price: '499', customer_offer: '450', counter_price: '475', accepted_price: '480', requested_date: '2026-08-21', requested_time: '09:00', confirmed_date: '2026-08-22', confirmed_time: '12:00' };
@@ -12,6 +14,56 @@ test('normalizes only valid Indian WhatsApp recipients', () => {
   assert.equal(normalizeIndianWhatsAppNumber('+91 84465-70223'), '918446570223');
   assert.equal(normalizeIndianWhatsAppNumber('918446570223'), '918446570223');
   assert.equal(normalizeIndianWhatsAppNumber('12345'), null);
+});
+
+test('canonicalizes Indian mobile values without stripping a genuine ten-digit 91 prefix', () => {
+  for (const [input, expected] of [['9082058175', '9082058175'], ['+919082058175', '9082058175'], ['919082058175', '9082058175'], ['+91 90820 58175', '9082058175'], ['91-90820-58175', '9082058175'], ['9198765432', '9198765432'], ['+91 9198765432', '9198765432'], ['919198765432', '9198765432'], ['918208446526', '8208446526']] as const) assert.equal(normalizeIndianMobile(input), expected);
+  for (const input of ['91820844652', '908205817', '91908205817599', 'abc9082058175']) assert.equal(normalizeIndianMobile(input), null);
+  assert.equal(normalizeIndianWhatsAppNumber('9198765432'), '919198765432');
+  assert.equal(normalizeIndianWhatsAppNumber('8208446526'), '918208446526');
+});
+
+test('extracts only supported Fast2SMS request-ID response fields and maps delivery states', () => {
+  assert.equal(extractFast2SmsRequestId({ request_id: 'top' }), 'top');
+  assert.equal(extractFast2SmsRequestId({ data: { request_id: 'nested' } }), 'nested');
+  assert.equal(extractFast2SmsRequestId({ message_id: 'message' }), 'message');
+  assert.equal(extractFast2SmsRequestId({}), null);
+  assert.equal(fast2SmsDeliveryStatus('accepted'), 'SENT'); assert.equal(fast2SmsDeliveryStatus('delivered'), 'DELIVERED'); assert.equal(fast2SmsDeliveryStatus('read'), 'READ'); assert.equal(fast2SmsDeliveryStatus('failed'), 'FAILED');
+});
+
+test('delivery reports are request-ID scoped and never regress delivery state', async () => {
+  let status: 'PENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED' = 'SENT';
+  const db = { dialect: 'mysql', async query(text: unknown, values?: readonly unknown[]) { if (String(text).includes('select id,status')) return { rows: [{ id: 'log-1', status }], rowCount: 1 }; status = values?.[0] as typeof status; return { rows: [], rowCount: 1 }; }, async connect() { throw new Error('not used'); }, async end() {} } as Database;
+  assert.equal(await updateWhatsAppDeliveryStatus(db, 'request-1', 'DELIVERED'), true); assert.equal(status, 'DELIVERED');
+  assert.equal(await updateWhatsAppDeliveryStatus(db, 'request-1', 'SENT'), false); assert.equal(status, 'DELIVERED');
+  assert.equal(await updateWhatsAppDeliveryStatus(db, 'request-1', 'FAILED'), false); assert.equal(status, 'DELIVERED');
+  assert.equal(await updateWhatsAppDeliveryStatus(db, 'request-1', 'READ'), true); assert.equal(status, 'READ');
+  const unknown = { ...db, async query() { return { rows: [], rowCount: 0 }; } } as Database;
+  assert.equal(await updateWhatsAppDeliveryStatus(unknown, 'unknown', 'DELIVERED'), false);
+});
+
+function whatsappDb() {
+  const writes: Array<readonly unknown[] | undefined> = [];
+  const query = async (text: unknown, values?: readonly unknown[]) => {
+    const statement = String(text);
+    if (statement.includes('select b.id,b.order_id,b.customer_name')) return { rows: [{ ...booking, customer_phone: '9082058175' }], rowCount: 1 };
+    if (statement.includes('select id,status,updated_at')) return { rows: [], rowCount: 0 };
+    writes.push(values); return { rows: [], rowCount: 1 };
+  };
+  const client = { dialect: 'mysql' as const, query, async command() {}, release() {} };
+  return { db: { dialect: 'mysql' as const, query, async connect() { return client; }, async end() {} } as Database, writes };
+}
+
+test('mocked Fast2SMS responses store a request ID and reject application-level failures', async () => {
+  const success = whatsappDb();
+  const sent = await sendWhatsApp(success.db, booking.order_id, 'booking_received_customer', 'send-success', async () => new Response(JSON.stringify({ success: true, request_id: 'request-1' }), { status: 200 }));
+  assert.equal(sent.sent, true); assert.ok(success.writes.some(values => values?.includes('request-1')));
+  const falseSuccess = whatsappDb();
+  const failed = await sendWhatsApp(falseSuccess.db, booking.order_id, 'booking_received_customer', 'send-false', async () => new Response(JSON.stringify({ success: false, error: { code: 'REJECTED', message: 'rejected' } }), { status: 200 }));
+  assert.equal(failed.sent, false); assert.ok(falseSuccess.writes.some(values => values?.includes('REJECTED')));
+  const badHttp = whatsappDb();
+  const httpFailed = await sendWhatsApp(badHttp.db, booking.order_id, 'booking_received_customer', 'send-http', async () => new Response(JSON.stringify({ error: { code: 'BAD_REQUEST', message: 'bad request' } }), { status: 400 }));
+  assert.equal(httpFailed.sent, false);
 });
 
 test('maps all approved template body variables in exact order', () => {

@@ -1,12 +1,13 @@
-import { PUBLIC_BUSINESS_PHONE } from '@onecall/shared';
+import { PUBLIC_BUSINESS_PHONE, normalizeIndianMobile, toWhatsAppIndianNumber } from '@onecall/shared';
 
 // This is the public primary business number displayed on the One Call Home
 // Solution website. It is intentionally not a private operator number.
 export const publicBusinessPhone = PUBLIC_BUSINESS_PHONE;
+// Dedicated recipient for internal WhatsApp notifications. This is not the WABA sender.
+export const adminWhatsappPhone = '8208446526';
 
 export function normalizeIndianWhatsAppNumber(value: string): string | null {
-  const digits = value.trim().replace(/[\s+\-()]/g, '');
-  if (/^[6-9]\d{9}$/.test(digits)) return `91${digits}`;
-  if (/^91[6-9]\d{9}$/.test(digits)) return digits;
-  return null;
+  return toWhatsAppIndianNumber(value);
 }
+
+export { normalizeIndianMobile };

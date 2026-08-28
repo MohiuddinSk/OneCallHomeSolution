@@ -16,6 +16,9 @@
     "mysql:smoke": "tsx src/scripts/mysql-smoke.ts",
     "mysql:migrate": "tsx src/scripts/mysql-migrate.ts",
     "whatsapp:templates": "tsx src/scripts/whatsapp-templates.ts",
+    "whatsapp:status": "tsx src/scripts/whatsapp-status.ts",
+    "whatsapp:reports": "tsx src/scripts/whatsapp-reports.ts",
+    "whatsapp:webhook:info": "tsx src/scripts/whatsapp-webhook-info.ts",
     "start": "node dist/index.js"
   },
   "dependencies": {

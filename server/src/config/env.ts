@@ -1,7 +1,7 @@
 import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { normalizeIndianWhatsAppNumber, publicBusinessPhone } from './business.js';
+import { adminWhatsappPhone, normalizeIndianMobile } from './business.js';
 
 export type WhatsAppConfigSource = 'environment' | 'alias' | 'application-fallback' | 'business-config' | 'production-fallback' | 'disabled' | 'missing';
 const verifiedFast2SmsWhatsAppPhoneNumberId = '1155361884336182';
@@ -26,6 +26,7 @@ const environmentSchema = z.object({
   SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(24 * 60).default(30),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(24 * 14).default(12),
   FAST2SMS_API_KEY: z.string().min(1).optional(),
+  FAST2SMS_WHATSAPP_WEBHOOK_SECRET: z.string().min(1).optional(),
   WHATSAPP_ENABLED: z.enum(['true', 'false']).optional(),
   OC_WA_ENABLED: z.enum(['true', 'false']).optional(),
   OC_WA_DISABLED: z.enum(['true', 'false']).optional(),
@@ -68,12 +69,12 @@ function sourceFor(original: string | undefined, alias: string | undefined, fall
   return fallback;
 }
 
-export function resolveWhatsAppConfig(input: NodeJS.ProcessEnv, businessPhone: string | null = publicBusinessPhone) {
+export function resolveWhatsAppConfig(input: NodeJS.ProcessEnv, adminPhone: string | null = adminWhatsappPhone) {
   const parsed = environmentSchema.parse(input);
   const phoneNumberIdSource = sourceFor(parsed.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID, parsed.OC_WA_PHONE_ID, 'application-fallback');
   const phoneNumberId = parsed.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID ?? parsed.OC_WA_PHONE_ID ?? verifiedFast2SmsWhatsAppPhoneNumberId;
   const adminNumberSource = sourceFor(parsed.WHATSAPP_ADMIN_NUMBER, parsed.OC_WA_ADMIN_NUMBER, 'business-config');
-  const adminNumber = normalizeIndianWhatsAppNumber(parsed.WHATSAPP_ADMIN_NUMBER ?? parsed.OC_WA_ADMIN_NUMBER ?? businessPhone ?? '');
+  const adminNumber = normalizeIndianMobile(parsed.WHATSAPP_ADMIN_NUMBER ?? parsed.OC_WA_ADMIN_NUMBER ?? adminPhone ?? '');
   const templateNamesConfigured = [
     parsed.WHATSAPP_TEMPLATE_BOOKING_RECEIVED, parsed.WHATSAPP_TEMPLATE_NEW_BOOKING_ADMIN,
     parsed.WHATSAPP_TEMPLATE_BOOKING_CONFIRMED, parsed.WHATSAPP_TEMPLATE_CUSTOMER_OFFER_ADMIN,

@@ -1,7 +1,11 @@
 import { z } from 'zod';
-import { validateStructuredAddress } from '@onecall/shared';
+import { normalizeIndianMobile, validateStructuredAddress } from '@onecall/shared';
 
-const phone = z.string().trim().min(7).max(20).regex(/^[+0-9() -]+$/, 'Invalid phone number');
+export const indianMobileSchema = z.string().trim().max(24).transform((value, context) => {
+  const normalized = normalizeIndianMobile(value);
+  if (!normalized) { context.addIssue({ code: 'custom', message: 'Enter a valid 10-digit Indian mobile number.' }); return z.NEVER; }
+  return normalized;
+});
 const money = z.coerce.number().finite().min(0).max(99_999_999);
 function indiaNow() {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts();
@@ -16,12 +20,12 @@ function indiaToday() {
 const appointmentDate = z.string().date().refine((value) => value >= indiaToday(), { message: 'Date cannot be in the past' });
 const bookingSlotTimes = ['09:00', '12:00', '15:00', '18:00'] as const;
 export const orderIdSchema = z.string().regex(/^OC-\d{8}-\d{4,}$/);
-export const phoneParamSchema = phone;
-export const trackingSchema = z.object({ phone });
+export const phoneParamSchema = indianMobileSchema;
+export const trackingSchema = z.object({ phone: indianMobileSchema });
 
 export const createBookingSchema = z.object({
   customerName: z.string().trim().min(2).max(120),
-  customerPhone: phone,
+  customerPhone: indianMobileSchema,
   customerEmail: z.string().trim().email().max(254).optional(),
   houseUnit: z.string(), buildingStreet: z.string(), areaLocality: z.string(), landmark: z.string().optional(), city: z.string(),
   serviceId: z.string().uuid(),
@@ -43,6 +47,6 @@ export const createBookingSchema = z.object({
   }
 });
 
-export const negotiationSchema = z.object({ phone, offeredPrice: money, message: z.string().trim().max(1000).optional() });
-export const counterResponseSchema = z.object({ phone, action: z.enum(['ACCEPT', 'DECLINE', 'CONTINUE']), message: z.string().trim().max(1000).optional() });
-export const selectSlotSchema = z.object({ phone, slotId: z.string().uuid() });
+export const negotiationSchema = z.object({ phone: indianMobileSchema, offeredPrice: money, message: z.string().trim().max(1000).optional() });
+export const counterResponseSchema = z.object({ phone: indianMobileSchema, action: z.enum(['ACCEPT', 'DECLINE', 'CONTINUE']), message: z.string().trim().max(1000).optional() });
+export const selectSlotSchema = z.object({ phone: indianMobileSchema, slotId: z.string().uuid() });

@@ -9,6 +9,9 @@ type Recipient = 'CUSTOMER' | 'ADMIN';
 type Booking = { id: string; order_id: string; customer_name: string; customer_phone: string; service_name: string; original_price: string | null; customer_offer: string | null; counter_price: string | null; accepted_price: string | null; requested_date: string; requested_time: string; confirmed_date: string | null; confirmed_time: string | null };
 type FetchLike = typeof fetch;
 let disabledNoticeLogged = false;
+let responseDiagnosticLogged = false;
+
+export type WhatsAppDeliveryStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
 
 export { normalizeIndianWhatsAppNumber } from '../config/business.js';
 
@@ -61,7 +64,25 @@ async function bookingForWhatsApp(db: Database, orderId: string) {
   return result.rows[0] ?? null;
 }
 function providerError(body: unknown) { const error = body && typeof body === 'object' && 'error' in body ? body.error : body; return error && typeof error === 'object' ? { code: String(('code' in error && error.code) ?? 'PROVIDER_FAILURE').slice(0, 100), message: String(('message' in error && error.message) ?? 'WhatsApp provider rejected the request').replace(/(?:api[_ -]?key|authorization)\s*[:=]\s*\S+/ig, '[REDACTED]').slice(0, 500) } : { code: 'PROVIDER_FAILURE', message: 'WhatsApp provider rejected the request' }; }
-function providerMessageId(body: unknown) { if (!body || typeof body !== 'object' || !('messages' in body) || !Array.isArray(body.messages)) return null; const id = body.messages[0] && typeof body.messages[0] === 'object' && 'id' in body.messages[0] ? body.messages[0].id : null; return typeof id === 'string' ? id : null; }
+function record(value: unknown): Record<string, unknown> | null { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null; }
+function identifier(value: unknown): string | null { return typeof value === 'string' && value.length > 0 && value.length <= 255 ? value : null; }
+export function extractFast2SmsRequestId(body: unknown): string | null {
+  const top = record(body); if (!top) return null;
+  const data = record(top.data);
+  return identifier(top.request_id) ?? identifier(data?.request_id) ?? identifier(top.message_id) ?? identifier(data?.message_id) ?? null;
+}
+function providerMessageId(body: unknown) { const messages = record(body)?.messages; if (!Array.isArray(messages)) return null; return identifier(record(messages[0])?.id); }
+function providerSuccess(body: unknown): boolean | null { const value = record(body)?.success; return typeof value === 'boolean' ? value : null; }
+export function fast2SmsDeliveryStatus(value: unknown): WhatsAppDeliveryStatus | null {
+  switch (typeof value === 'string' ? value.toLowerCase() : '') { case 'accepted': case 'sent': return 'SENT'; case 'delivered': return 'DELIVERED'; case 'read': return 'READ'; case 'failed': return 'FAILED'; default: return null; }
+}
+export async function updateWhatsAppDeliveryStatus(db: Database, requestId: string, nextStatus: WhatsAppDeliveryStatus, failure?: { code: string; message: string }) {
+  const found = await db.query<{ id: string; status: WhatsAppDeliveryStatus | 'PENDING' }>(sql('select id,status from public.whatsapp_logs where provider_request_id=$1 for update', 'select id,status from whatsapp_logs where provider_request_id=? for update'), [requestId]);
+  const current = found.rows[0];
+  if (!current || current.status === 'READ' || current.status === 'FAILED' || (current.status === 'DELIVERED' && nextStatus !== 'READ') || (current.status === 'SENT' && nextStatus === 'SENT')) return false;
+  await db.query(sql("update public.whatsapp_logs set status=$1,error_code=$2,error_message=$3 where id=$4", 'update whatsapp_logs set status=?,error_code=?,error_message=? where id=?'), [nextStatus, failure?.code ?? null, failure?.message ?? null, current.id]);
+  return true;
+}
 
 async function reserve(db: Database, booking: Booking, type: WhatsAppMessageType, recipient: Recipient, phone: string, eventKey: string) {
   const dedupe = `booking:${booking.id}:${eventKey}`;
@@ -70,7 +91,7 @@ async function reserve(db: Database, booking: Booking, type: WhatsAppMessageType
     // PENDING behind, so only rows older than the configured lease are reclaimed.
     const existing = await client.query<{ id: string; status: string; updated_at: string }>(sql('select id,status,updated_at::text from public.whatsapp_logs where dedupe_key=$1 for update', 'select id,status,CAST(updated_at AS CHAR) updated_at from whatsapp_logs where dedupe_key=? for update'), [dedupe]);
     const previous = existing.rows[0];
-    if (previous?.status === 'SENT') return null;
+    if (previous && previous.status !== 'PENDING') return null;
     if (previous?.status === 'PENDING') {
       if (!isWhatsAppPendingStale(previous.updated_at)) return null;
     }
@@ -97,8 +118,11 @@ export async function sendWhatsApp(db: Database, orderId: string, type: WhatsApp
   try {
     const response = await fetchImpl(`https://www.fast2sms.com/dev/whatsapp/${env.FAST2SMS_WHATSAPP_API_VERSION}/${env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID}/messages`, { method: 'POST', headers: { Authorization: env.FAST2SMS_API_KEY, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(payload), signal: controller.signal });
     let body: unknown = null; try { body = await response.json(); } catch { /* provider body is optional */ }
-    if (!response.ok) { const failure = providerError(body); await db.query(sql("update public.whatsapp_logs set status='FAILED',http_status=$1,error_code=$2,error_message=$3 where id=$4", "update whatsapp_logs set status='FAILED',http_status=?,error_code=?,error_message=? where id=?"), [response.status, failure.code, failure.message, logId]); return { type, sent: false, skipped: false, reason: failure.code }; }
-    await db.query(sql("update public.whatsapp_logs set status='SENT',http_status=$1,provider_message_id=$2,error_code=null,error_message=null where id=$3", "update whatsapp_logs set status='SENT',http_status=?,provider_message_id=?,error_code=null,error_message=null where id=?"), [response.status, providerMessageId(body), logId]); return { type, sent: true, skipped: false };
+    const requestId = extractFast2SmsRequestId(body); const success = providerSuccess(body);
+    const topLevelKeys = record(body) ? Object.keys(record(body)!).sort().slice(0, 20) : [];
+    if (env.NODE_ENV !== 'test' && !responseDiagnosticLogged) { console.info('Fast2SMS WhatsApp response:', { httpStatus: response.status, responseSuccess: success ?? 'unknown', requestIdPresent: Boolean(requestId), topLevelKeys }); responseDiagnosticLogged = true; }
+    if (!response.ok || success === false) { const failure = providerError(body); await db.query(sql("update public.whatsapp_logs set status='FAILED',http_status=$1,error_code=$2,error_message=$3 where id=$4", "update whatsapp_logs set status='FAILED',http_status=?,error_code=?,error_message=? where id=?"), [response.status, failure.code, failure.message, logId]); return { type, sent: false, skipped: false, reason: failure.code }; }
+    await db.query(sql("update public.whatsapp_logs set status='SENT',http_status=$1,provider_request_id=$2,provider_message_id=$3,error_code=null,error_message=null where id=$4", "update whatsapp_logs set status='SENT',http_status=?,provider_request_id=?,provider_message_id=?,error_code=null,error_message=null where id=?"), [response.status, requestId, providerMessageId(body), logId]); return { type, sent: true, skipped: false };
   } catch (error) { const code = error instanceof DOMException && error.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_FAILURE'; await db.query(sql("update public.whatsapp_logs set status='FAILED',error_code=$1,error_message=$2 where id=$3", "update whatsapp_logs set status='FAILED',error_code=?,error_message=? where id=?"), [code, 'WhatsApp delivery could not be reached', logId]); return { type, sent: false, skipped: false, reason: code };
   } finally { clearTimeout(timer); }
 }

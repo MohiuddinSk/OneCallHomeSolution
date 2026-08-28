@@ -11,6 +11,7 @@ import { authRouter } from './routes/auth.js';
 import { adminRouter } from './routes/admin.js';
 import { contactRouter } from './routes/contact.js';
 import { workersRouter } from './routes/workers.js';
+import { fast2SmsWebhookRouter } from './routes/fast2sms-webhook.js';
 
 export function createApp(db: Database = database) {
   const app = express();
@@ -32,6 +33,7 @@ export function createApp(db: Database = database) {
   app.use('/api/bookings', bookingsRouter(db));
   app.use('/api/auth', authRouter(db));
   app.use('/api/admin', adminRouter(db));
+  app.use('/api/webhooks/fast2sms/whatsapp', fast2SmsWebhookRouter(db));
   if (env.NODE_ENV === 'production') {
     app.use(express.static(clientDist, { index: false }));
     app.get('/{*splat}', (_request, response) => response.sendFile('index.html', { root: clientDist }));

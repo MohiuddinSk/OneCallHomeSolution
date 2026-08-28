@@ -1,6 +1,21 @@
 /** Shared, non-secret types and constants belong in this package. */
 export const PUBLIC_BUSINESS_PHONE = '+91 84465 70223';
 export const PUBLIC_BUSINESS_PHONE_DISPLAY = '84465 70223';
+
+/** Returns the canonical ten-digit Indian mobile number, or null when invalid. */
+export function normalizeIndianMobile(value: string): string | null {
+  const trimmed = value.trim();
+  // Only presentation separators are accepted; arbitrary characters are never discarded.
+  if (!/^\+?[\d\s()-]+$/.test(trimmed)) return null;
+  const digits = trimmed.replace(/[\s()\-+]/g, '');
+  const canonical = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(canonical) ? canonical : null;
+}
+
+export function toWhatsAppIndianNumber(value: string): string | null {
+  const canonical = normalizeIndianMobile(value);
+  return canonical ? `91${canonical}` : null;
+}
 export type StructuredAddress = { houseUnit: string; buildingStreet: string; areaLocality: string; landmark?: string; city: string };
 const normalise = (value: string) => value.trim().replace(/\s+/gu, ' ');
 const hasAlphaNumeric = (value: string) => /[\p{L}\p{N}]/u.test(value);
