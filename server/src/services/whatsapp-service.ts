@@ -88,44 +88,59 @@ export async function updateWhatsAppDeliveryStatus(db: Database, requestId: stri
   return true;
 }
 
-async function reserve(db: Database, booking: Booking, type: WhatsAppMessageType, recipient: Recipient, phone: string, eventKey: string) {
+type LeaseResult = { id: string; reason: 'acquired' } | { id: null; reason: 'already_sent' | 'fresh_pending' };
+async function reserve(db: Database, booking: Booking, type: WhatsAppMessageType, recipient: Recipient, phone: string, eventKey: string): Promise<LeaseResult> {
   const dedupe = `booking:${booking.id}:${eventKey}`;
   return withTransaction(db, async client => {
     // The locked row serializes concurrent claims. A process crash can leave
     // PENDING behind, so only rows older than the configured lease are reclaimed.
     const existing = await client.query<{ id: string; status: string; updated_at: string }>(sql('select id,status,updated_at::text from public.whatsapp_logs where dedupe_key=$1 for update', 'select id,status,CAST(updated_at AS CHAR) updated_at from whatsapp_logs where dedupe_key=? for update'), [dedupe]);
     const previous = existing.rows[0];
-    if (previous && previous.status !== 'PENDING') return null;
+    if (previous && previous.status !== 'PENDING') return { id: null, reason: 'already_sent' };
     if (previous?.status === 'PENDING') {
-      if (!isWhatsAppPendingStale(previous.updated_at)) return null;
+      if (!isWhatsAppPendingStale(previous.updated_at)) return { id: null, reason: 'fresh_pending' };
     }
     const id = previous?.id ?? randomUUID();
     if (previous) await client.query(sql("update public.whatsapp_logs set status='PENDING',attempt_count=attempt_count+1,error_code=null,error_message=null,updated_at=now() where id=$1", "update whatsapp_logs set status='PENDING',attempt_count=attempt_count+1,error_code=null,error_message=null,updated_at=UTC_TIMESTAMP(3) where id=?"), [id]);
     else await client.query(sql('insert into public.whatsapp_logs (id,booking_id,recipient_type,recipient_phone,message_type,template_name,event_key,dedupe_key,status,attempt_count) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', 'insert into whatsapp_logs (id,booking_id,recipient_type,recipient_phone,message_type,template_name,event_key,dedupe_key,status,attempt_count) values (?,?,?,?,?,?,?,?,?,?)'), [id, booking.id, recipient, phone, type, templates[type](), eventKey, dedupe, 'PENDING', 1]);
-    return id;
+    return { id, reason: 'acquired' };
   });
 }
 
+function safeDatabaseCode(error: unknown) { const code = (error as { code?: unknown })?.code; return typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code : 'UNKNOWN'; }
+
 export async function sendWhatsApp(db: Database, orderId: string, type: WhatsAppMessageType, eventKey: string, fetchImpl: FetchLike = fetch) {
+  const adminNotification = type === 'new_booking_admin';
+  if (adminNotification) console.info('WhatsApp admin notification start: new_booking_admin');
   // Explicit opt-in: disabled notifications are neither sent nor logged as failures.
   if (env.WHATSAPP_ENABLED !== 'true') {
     if (!disabledNoticeLogged) { console.info('WhatsApp notification skipped: disabled'); disabledNoticeLogged = true; }
+    if (adminNotification) console.info('WhatsApp admin lease skipped: disabled');
     return { type, sent: false, skipped: true, reason: 'DISABLED' };
   }
-  if (!deliverySchemaReady) { console.info('WhatsApp notification skipped: delivery schema not ready'); return { type, sent: false, skipped: true, reason: 'DELIVERY_SCHEMA_NOT_READY' }; }
+  if (!deliverySchemaReady) { console.info('WhatsApp notification skipped: delivery schema not ready'); if (adminNotification) console.info('WhatsApp admin lease skipped: delivery_schema_not_ready'); return { type, sent: false, skipped: true, reason: 'DELIVERY_SCHEMA_NOT_READY' }; }
   const booking = await bookingForWhatsApp(db, orderId); if (!booking) return { type, sent: false, skipped: true, reason: 'BOOKING_NOT_FOUND' };
   const recipient: Recipient = customerMessage(type) ? 'CUSTOMER' : 'ADMIN';
   const phone = normalizeIndianWhatsAppNumber(recipient === 'CUSTOMER' ? booking.customer_phone : env.WHATSAPP_ADMIN_NUMBER ?? '');
+  if (adminNotification) { console.info(`WhatsApp admin recipient configured: ${Boolean(env.WHATSAPP_ADMIN_NUMBER)}`); console.info(`WhatsApp admin recipient valid: ${Boolean(phone)}`); }
   const payload = phone ? buildWhatsAppTemplatePayload(type, booking, phone) : null;
-  if (!phone || !payload || !env.FAST2SMS_API_KEY || !env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_LANGUAGE) { console.error('WhatsApp notification skipped', { type, reason: !phone ? 'INVALID_RECIPIENT' : !payload ? 'INVALID_TEMPLATE_DATA' : 'NOT_CONFIGURED' }); return { type, sent: false, skipped: true, reason: 'NOT_CONFIGURED_OR_INVALID' }; }
-  const logId = await reserve(db, booking, type, recipient, phone, eventKey); if (!logId) return { type, sent: false, skipped: true, reason: 'DUPLICATE' };
+  if (!phone || !payload || !env.FAST2SMS_API_KEY || !env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_LANGUAGE) { console.error('WhatsApp notification skipped', { type, reason: !phone ? 'INVALID_RECIPIENT' : !payload ? 'INVALID_TEMPLATE_DATA' : 'NOT_CONFIGURED' }); if (adminNotification) console.info(`WhatsApp admin lease skipped: ${!phone ? 'invalid_recipient' : 'configuration_missing'}`); return { type, sent: false, skipped: true, reason: 'NOT_CONFIGURED_OR_INVALID' }; }
+  if (adminNotification) console.info('WhatsApp admin lease attempt: new_booking_admin');
+  let lease: LeaseResult;
+  try { lease = await reserve(db, booking, type, recipient, phone, eventKey); }
+  catch (error) { if (adminNotification) console.error('WhatsApp admin log insert failed', { code: safeDatabaseCode(error) }); return { type, sent: false, skipped: false, reason: 'DATABASE_ERROR' }; }
+  if (!lease.id) { if (adminNotification) console.info(`WhatsApp admin lease skipped: ${lease.reason}`); return { type, sent: false, skipped: true, reason: 'DUPLICATE' }; }
+  if (adminNotification) console.info('WhatsApp admin lease acquired: true');
+  const logId = lease.id;
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10_000);
   try {
+    if (adminNotification) console.info('WhatsApp admin provider send starting');
     const response = await fetchImpl(`https://www.fast2sms.com/dev/whatsapp/${env.FAST2SMS_WHATSAPP_API_VERSION}/${env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID}/messages`, { method: 'POST', headers: { Authorization: env.FAST2SMS_API_KEY, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(payload), signal: controller.signal });
     let body: unknown = null; try { body = await response.json(); } catch { /* provider body is optional */ }
     const requestId = extractFast2SmsRequestId(body); const success = providerSuccess(body);
     const topLevelKeys = record(body) ? Object.keys(record(body)!).sort().slice(0, 20) : [];
     if (env.NODE_ENV !== 'test' && !responseDiagnosticLogged) { console.info('Fast2SMS WhatsApp response:', { httpStatus: response.status, responseSuccess: success ?? 'unknown', requestIdPresent: Boolean(requestId), topLevelKeys }); responseDiagnosticLogged = true; }
+    if (adminNotification) console.info('WhatsApp admin provider response:', { httpStatus: response.status, requestIdPresent: Boolean(requestId) });
     if (!response.ok || success === false) { const failure = providerError(body); await db.query(sql("update public.whatsapp_logs set status='FAILED',http_status=$1,error_code=$2,error_message=$3 where id=$4", "update whatsapp_logs set status='FAILED',http_status=?,error_code=?,error_message=? where id=?"), [response.status, failure.code, failure.message, logId]); return { type, sent: false, skipped: false, reason: failure.code }; }
     await db.query(sql("update public.whatsapp_logs set status='SENT',http_status=$1,provider_request_id=$2,provider_message_id=$3,error_code=null,error_message=null where id=$4", "update whatsapp_logs set status='SENT',http_status=?,provider_request_id=?,provider_message_id=?,error_code=null,error_message=null where id=?"), [response.status, requestId, providerMessageId(body), logId]); return { type, sent: true, skipped: false };
   } catch (error) { const code = error instanceof DOMException && error.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_FAILURE'; await db.query(sql("update public.whatsapp_logs set status='FAILED',error_code=$1,error_message=$2 where id=$3", "update whatsapp_logs set status='FAILED',error_code=?,error_message=? where id=?"), [code, 'WhatsApp delivery could not be reached', logId]); return { type, sent: false, skipped: false, reason: code };

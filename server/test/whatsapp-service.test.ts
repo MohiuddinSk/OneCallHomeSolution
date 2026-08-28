@@ -42,11 +42,11 @@ test('delivery reports are request-ID scoped and never regress delivery state', 
   assert.equal(await updateWhatsAppDeliveryStatus(unknown, 'unknown', 'DELIVERED'), false);
 });
 
-function whatsappDb() {
+function whatsappDb(bookingId = 'b1') {
   const writes: Array<readonly unknown[] | undefined> = [];
   const query = async (text: unknown, values?: readonly unknown[]) => {
     const statement = String(text);
-    if (statement.includes('select b.id,b.order_id,b.customer_name')) return { rows: [{ ...booking, customer_phone: '9082058175' }], rowCount: 1 };
+    if (statement.includes('select b.id,b.order_id,b.customer_name')) return { rows: [{ ...booking, id: bookingId, customer_phone: '9082058175' }], rowCount: 1 };
     if (statement.includes('select id,status,updated_at')) return { rows: [], rowCount: 0 };
     writes.push(values); return { rows: [], rowCount: 1 };
   };
@@ -70,6 +70,29 @@ test('a missing delivery schema safely skips WhatsApp without affecting business
   setWhatsAppDeliverySchemaReady(false);
   try { const result = await sendWhatsApp(whatsappDb().db, booking.order_id, 'booking_received_customer', 'schema-missing'); assert.equal(result.reason, 'DELIVERY_SCHEMA_NOT_READY'); }
   finally { setWhatsAppDeliverySchemaReady(true); }
+});
+
+test('admin notifications use the dedicated recipient and booking-specific lease keys', async () => {
+  const first = whatsappDb('booking-a'); const second = whatsappDb('booking-b');
+  await sendWhatsApp(first.db, booking.order_id, 'new_booking_admin', 'new_booking_admin', async () => new Response(JSON.stringify({ success: true }), { status: 200 }));
+  await sendWhatsApp(second.db, booking.order_id, 'new_booking_admin', 'new_booking_admin', async () => new Response(JSON.stringify({ success: true }), { status: 200 }));
+  const insert = (writes: Array<readonly unknown[] | undefined>) => writes.find(values => values?.includes('ADMIN'))!;
+  const firstInsert = insert(first.writes); const secondInsert = insert(second.writes);
+  assert.ok(firstInsert.includes('918208446526')); assert.equal(firstInsert.includes('918446570223'), false);
+  assert.ok(firstInsert.includes('new_booking_admin')); assert.ok(firstInsert.includes('booking:booking-a:new_booking_admin'));
+  assert.ok(secondInsert.includes('booking:booking-b:new_booking_admin'));
+});
+
+test('an admin log insert failure is isolated from the post-commit business operation', async () => {
+  const { db } = whatsappDb('booking-db-failure');
+  const unavailableLogDb = { ...db, async connect() { throw Object.assign(new Error('log insert unavailable'), { code: 'ER_LOCK_WAIT_TIMEOUT' }); } } as Database;
+  let providerCalled = false;
+  const result = await sendWhatsApp(unavailableLogDb, booking.order_id, 'new_booking_admin', 'new_booking_admin', async () => {
+    providerCalled = true;
+    return new Response('{}', { status: 200 });
+  });
+  assert.equal(result.reason, 'DATABASE_ERROR');
+  assert.equal(providerCalled, false);
 });
 
 test('maps all approved template body variables in exact order', () => {

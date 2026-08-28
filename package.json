@@ -19,6 +19,9 @@
     "pack:godaddy": "node scripts/pack-godaddy.mjs"
     ,"mysql:migrate": "npm run mysql:migrate --prefix server"
     ,"whatsapp:templates": "npm run whatsapp:templates --prefix server"
+    ,"whatsapp:reports": "npm run whatsapp:reports --prefix server --"
+    ,"whatsapp:status": "npm run whatsapp:status --prefix server --"
+    ,"whatsapp:webhook:info": "npm run whatsapp:webhook:info --prefix server"
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
