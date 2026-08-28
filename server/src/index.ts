@@ -35,27 +35,17 @@ async function runMySqlBootstrapMode() {
 async function start() {
   console.info(`Database dialect: ${env.DB_DIALECT}`);
   console.info(env.MYSQL_BOOTSTRAP_MODE ? `MySQL bootstrap mode: ${env.MYSQL_BOOTSTRAP_MODE}` : 'MySQL bootstrap mode: not set');
-  console.info('Raw WhatsApp environment:', {
-    whatsappEnabledPresent: process.env.WHATSAPP_ENABLED !== undefined,
-    whatsappEnabledNonEmpty: Boolean(process.env.WHATSAPP_ENABLED),
-    whatsappEnabledIsExactTrue: process.env.WHATSAPP_ENABLED === 'true',
-    phoneNumberIdPresent: process.env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID !== undefined,
-    phoneNumberIdNonEmpty: Boolean(process.env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID),
-    adminNumberPresent: process.env.WHATSAPP_ADMIN_NUMBER !== undefined,
-    adminNumberNonEmpty: Boolean(process.env.WHATSAPP_ADMIN_NUMBER)
-  });
-  console.info(`WhatsApp enabled: ${env.WHATSAPP_ENABLED}`);
-  console.info('WhatsApp configuration:', {
+  if (env.WHATSAPP_ENABLED_SOURCE === 'production-fallback') console.info('WhatsApp enabled via production configuration fallback');
+  console.info('WhatsApp resolved configuration:', {
+    enabled: env.WHATSAPP_ENABLED === 'true',
+    enabledSource: env.WHATSAPP_ENABLED_SOURCE,
     phoneNumberIdConfigured: Boolean(env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID),
+    phoneNumberIdSource: env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID_SOURCE,
     adminNumberConfigured: Boolean(env.WHATSAPP_ADMIN_NUMBER),
+    adminNumberSource: env.WHATSAPP_ADMIN_NUMBER_SOURCE,
+    apiKeyConfigured: Boolean(env.FAST2SMS_API_KEY),
     templateLanguageConfigured: Boolean(env.WHATSAPP_TEMPLATE_LANGUAGE),
-    bookingReceivedTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_BOOKING_RECEIVED),
-    newBookingAdminTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_NEW_BOOKING_ADMIN),
-    bookingConfirmedTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_BOOKING_CONFIRMED),
-    customerOfferAdminTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_CUSTOMER_OFFER_ADMIN),
-    adminCounterOfferTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_ADMIN_COUNTER_OFFER),
-    bookingCompletedTemplateConfigured: Boolean(env.WHATSAPP_TEMPLATE_BOOKING_COMPLETED),
-    apiKeyConfigured: Boolean(env.FAST2SMS_API_KEY)
+    templateNamesConfigured: env.WHATSAPP_TEMPLATE_NAMES_CONFIGURED
   });
   await runMySqlBootstrapMode();
   const server = app.listen(env.PORT, '0.0.0.0', () => {

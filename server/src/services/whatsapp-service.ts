@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/pool.js';
 import { sql, withTransaction } from '../db/pool.js';
 import { env } from '../config/env.js';
+import { normalizeIndianWhatsAppNumber } from '../config/business.js';
 
 export type WhatsAppMessageType = 'booking_received_customer' | 'new_booking_admin' | 'booking_confirmed_customer' | 'customer_counter_offer_admin' | 'admin_counter_offer_customer' | 'booking_completed_customer';
 type Recipient = 'CUSTOMER' | 'ADMIN';
@@ -9,12 +10,7 @@ type Booking = { id: string; order_id: string; customer_name: string; customer_p
 type FetchLike = typeof fetch;
 let disabledNoticeLogged = false;
 
-export function normalizeIndianWhatsAppNumber(value: string): string | null {
-  const digits = value.trim().replace(/[\s+\-()]/g, '');
-  if (/^[6-9]\d{9}$/.test(digits)) return `91${digits}`;
-  if (/^91[6-9]\d{9}$/.test(digits)) return digits;
-  return null;
-}
+export { normalizeIndianWhatsAppNumber } from '../config/business.js';
 
 export function formatWhatsAppDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);

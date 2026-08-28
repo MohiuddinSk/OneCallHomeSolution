@@ -1,4 +1,6 @@
 /** Shared, non-secret types and constants belong in this package. */
+export const PUBLIC_BUSINESS_PHONE = '+91 84465 70223';
+export const PUBLIC_BUSINESS_PHONE_DISPLAY = '84465 70223';
 export type StructuredAddress = { houseUnit: string; buildingStreet: string; areaLocality: string; landmark?: string; city: string };
 const normalise = (value: string) => value.trim().replace(/\s+/gu, ' ');
 const hasAlphaNumeric = (value: string) => /[\p{L}\p{N}]/u.test(value);
