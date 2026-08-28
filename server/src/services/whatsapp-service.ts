@@ -44,6 +44,8 @@ const templates: Record<WhatsAppMessageType, () => string> = {
 };
 const customerMessage = (type: WhatsAppMessageType) => type !== 'new_booking_admin' && type !== 'customer_counter_offer_admin';
 const text = (values: Array<string>) => values.map(value => ({ type: 'text', text: String(value) }));
+const dynamicUrlPayload = (value: string) => ({ type: 'payload', payload: value });
+const bodyCounts: Record<WhatsAppMessageType, number> = { booking_received_customer: 6, new_booking_admin: 7, booking_confirmed_customer: 6, customer_counter_offer_admin: 5, admin_counter_offer_customer: 4, booking_completed_customer: 3 };
 
 export function buildWhatsAppTemplatePayload(type: WhatsAppMessageType, booking: Booking, recipientPhone: string) {
   const requestedDate = formatWhatsAppDate(booking.requested_date); const requestedTime = formatWhatsAppSlot(booking.requested_time);
@@ -58,8 +60,18 @@ export function buildWhatsAppTemplatePayload(type: WhatsAppMessageType, booking:
   if (type === 'booking_completed_customer') values = [booking.customer_name, booking.order_id, booking.service_name];
   if (!values) return null;
   const components: Array<Record<string, unknown>> = [{ type: 'body', parameters: text(values) }];
-  if (customerMessage(type)) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: text([booking.order_id]) });
+  if (customerMessage(type)) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [dynamicUrlPayload(booking.order_id)] });
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to: recipientPhone, type: 'template', template: { name: templates[type](), language: { code: env.WHATSAPP_TEMPLATE_LANGUAGE ?? '' }, components } };
+}
+
+export function validateWhatsAppPayload(type: WhatsAppMessageType, payload: NonNullable<ReturnType<typeof buildWhatsAppTemplatePayload>>) {
+  const body = payload.template.components.find(component => component.type === 'body'); const parameters = Array.isArray(body?.parameters) ? body.parameters as Array<Record<string, unknown>> : [];
+  if (parameters.length !== bodyCounts[type] || parameters.some(parameter => parameter.type !== 'text' || typeof parameter.text !== 'string' || !parameter.text)) return 'INVALID_BODY_PARAMETERS';
+  const button = payload.template.components.find(component => component.type === 'button');
+  if (!customerMessage(type)) return button ? 'UNEXPECTED_STATIC_BUTTON' : null;
+  const buttonParameters = Array.isArray(button?.parameters) ? button.parameters as Array<Record<string, unknown>> : [];
+  if (!button || button.sub_type !== 'url' || button.index !== '0' || buttonParameters.length !== 1) return 'INVALID_DYNAMIC_BUTTON';
+  const parameter = buttonParameters[0]; return parameter?.type === 'payload' && typeof parameter.payload === 'string' && parameter.payload.length > 0 ? null : 'INVALID_DYNAMIC_BUTTON_PARAMETER';
 }
 
 async function bookingForWhatsApp(db: Database, orderId: string) {
@@ -153,6 +165,7 @@ export async function sendWhatsApp(db: Database, orderId: string, type: WhatsApp
   if (adminNotification) { console.info(`WhatsApp admin recipient configured: ${Boolean(env.WHATSAPP_ADMIN_NUMBER)}`); console.info(`WhatsApp admin recipient valid: ${Boolean(phone)}`); }
   const payload = phone ? buildWhatsAppTemplatePayload(type, booking, phone) : null;
   if (!phone || !payload || !env.FAST2SMS_API_KEY || !env.FAST2SMS_WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_TEMPLATE_LANGUAGE) { console.error('WhatsApp notification skipped', { type, reason: !phone ? 'INVALID_RECIPIENT' : !payload ? 'INVALID_TEMPLATE_DATA' : 'NOT_CONFIGURED' }); if (adminNotification) console.info(`WhatsApp admin lease skipped: ${!phone ? 'invalid_recipient' : 'configuration_missing'}`); return { type, sent: false, skipped: true, reason: 'NOT_CONFIGURED_OR_INVALID' }; }
+  const payloadValidation = validateWhatsAppPayload(type, payload); if (payloadValidation) { console.error('WhatsApp payload validation failed:', { templateName: templates[type](), reason: payloadValidation }); return { type, sent: false, skipped: true, reason: 'PAYLOAD_VALIDATION_FAILED' }; }
   if (adminNotification) console.info('WhatsApp admin lease attempt: new_booking_admin');
   let lease: LeaseResult;
   try { lease = await acquireWhatsAppLease(db, booking, type, recipient, phone, eventKey); }

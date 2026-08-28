@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { acquireWhatsAppLease, buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendBookingCreatedWhatsApps, sendWhatsApp, setWhatsAppDeliverySchemaReady, updateWhatsAppDeliveryStatus } from '../src/services/whatsapp-service.js';
+import { acquireWhatsAppLease, buildWhatsAppTemplatePayload, extractFast2SmsRequestId, fast2SmsDeliveryStatus, formatWhatsAppDate, formatWhatsAppSlot, isWhatsAppPendingStale, normalizeIndianWhatsAppNumber, sendBookingCreatedWhatsApps, sendWhatsApp, setWhatsAppDeliverySchemaReady, updateWhatsAppDeliveryStatus, validateWhatsAppPayload } from '../src/services/whatsapp-service.js';
 import type { Database } from '../src/db/pool.js';
 import { normalizeIndianMobile } from '@onecall/shared';
 import { createFast2SmsClient } from '../src/services/fast2sms-service.js';
@@ -169,7 +169,7 @@ test('maps all approved template body variables in exact order', () => {
 });
 
 test('uses order ID only for customer CTA and no component for static admin CTA', () => {
-  for (const type of ['booking_received_customer', 'booking_confirmed_customer', 'admin_counter_offer_customer', 'booking_completed_customer'] as const) assert.deepEqual(button(type), { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: 'OC-20260824-0001' }] });
+  for (const type of ['booking_received_customer', 'booking_confirmed_customer', 'admin_counter_offer_customer', 'booking_completed_customer'] as const) { const payload = buildWhatsAppTemplatePayload(type, booking, '918446570223')!; assert.deepEqual(button(type), { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'payload', payload: 'OC-20260824-0001' }] }); assert.equal(JSON.stringify(button(type)).includes('text'), false); assert.equal(validateWhatsAppPayload(type, payload), null); }
   for (const type of ['new_booking_admin', 'customer_counter_offer_admin'] as const) assert.equal(buildWhatsAppTemplatePayload(type, booking, '918446570223')!.template.components.length, 1);
 });
 
