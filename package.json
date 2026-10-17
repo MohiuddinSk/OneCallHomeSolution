@@ -2,6 +2,7 @@
   "name": "one-call-home-solution",
   "private": true,
   "version": "0.1.0",
+  "main": "server/dist/index.js",
   "engines": {
     "node": ">=20"
   },
